@@ -56,8 +56,9 @@ st.markdown(
         color: white;
         border: none;
         border-radius: 8px;
-        padding: 0.45rem 1rem;
+        padding: 0.5rem 0.9rem;
         font-weight: 600;
+        width: 100%;
         transition: transform 0.15s ease;
     }
     div.stButton > button:hover {
@@ -68,6 +69,78 @@ st.markdown(
         opacity: 0 !important;
         width: 0 !important;
         position: absolute !important;
+    }
+    .cat-card {
+        background: rgba(255, 255, 255, 0.04);
+        border: 1px solid rgba(255, 255, 255, 0.1);
+        border-radius: 10px;
+        padding: 10px 12px;
+        margin-bottom: 4px;
+    }
+    .cat-card-title {
+        font-weight: 700;
+        font-size: 0.95rem;
+        margin-bottom: 2px;
+    }
+    .cat-card-val {
+        font-size: 1.15rem;
+        font-weight: 600;
+        color: #21c354;
+    }
+    .cat-card-vec {
+        font-size: 0.78rem;
+        color: #9aa4b2;
+        word-break: break-word;
+    }
+
+    /* --- MOBILE RESPONSIVE LAYOUT --- */
+    @media (max-width: 768px) {
+        .block-container {
+            padding-top: 2.8rem !important;
+            padding-left: 0.9rem !important;
+            padding-right: 0.9rem !important;
+            padding-bottom: 2rem !important;
+        }
+        h1 {
+            font-size: 1.55rem !important;
+            line-height: 1.2 !important;
+        }
+        h2, h3 {
+            font-size: 1.2rem !important;
+        }
+        /* Keep header + battery bar side-by-side on mobile */
+        div[data-testid="stHorizontalBlock"]:has(.battery-wrap) {
+            flex-direction: row !important;
+            align-items: center !important;
+            flex-wrap: nowrap !important;
+        }
+        div[data-testid="stHorizontalBlock"]:has(.battery-wrap) > div:first-child {
+            width: 65% !important;
+            flex: 1 1 65% !important;
+        }
+        div[data-testid="stHorizontalBlock"]:has(.battery-wrap) > div:last-child {
+            width: 35% !important;
+            flex: 1 1 35% !important;
+        }
+        .battery-wrap {
+            margin-top: 0px !important;
+        }
+        /* Arrange 4-column grids into a clean 2x2 grid on phones */
+        div[data-testid="stHorizontalBlock"]:has(.cat-card),
+        div[data-testid="stHorizontalBlock"]:has(.week-box-marker) {
+            flex-wrap: wrap !important;
+            gap: 6px !important;
+        }
+        div[data-testid="stHorizontalBlock"]:has(.cat-card) > div,
+        div[data-testid="stHorizontalBlock"]:has(.week-box-marker) > div {
+            width: calc(50% - 4px) !important;
+            flex: 1 1 calc(50% - 4px) !important;
+            min-width: calc(50% - 4px) !important;
+        }
+        div.stButton > button {
+            padding: 0.55rem 0.6rem !important;
+            font-size: 0.88rem !important;
+        }
     }
     </style>
     """,
@@ -137,7 +210,6 @@ def hud_add_expense():
       st.warning("Enter a price greater than 0.")
     else:
       day_idx = day_options[exp_day_label]
-      # Append scalar price into that category's vector
       st.session_state.active_cat_vectors[exp_cat].append(float(exp_price))
       st.session_state.active_entries.append({
           "name": exp_name.strip(),
@@ -288,7 +360,7 @@ elif st.session_state.page == "tracker":
       st.session_state.page = "profile"
       st.rerun()
 
-  # Render Draining Battery Bar (starts full green, drains as expenses are added)
+  # Render Draining Battery Bar (stays aligned on mobile too)
   remaining = total_weekly_budget - total_weekly_spent
   remaining_ratio = (
       (remaining / total_weekly_budget) if total_weekly_budget > 0 else 0.0
@@ -304,8 +376,8 @@ elif st.session_state.page == "tracker":
 
   battery_slot.markdown(
       f"""
-        <div style="display: flex; align-items: center; justify-content: flex-end; margin-top: 24px;">
-            <div style="width: 110px; height: 24px; border: 2px solid #888; border-radius: 5px; padding: 2px; background-color: rgba(0,0,0,0.3);">
+        <div class="battery-wrap" style="display: flex; align-items: center; justify-content: flex-end; margin-top: 22px;">
+            <div style="width: 96px; height: 22px; border: 2px solid #888; border-radius: 5px; padding: 2px; background-color: rgba(0,0,0,0.3);">
                 <div style="width: {fill_pct}%; height: 100%; background-color: {bar_color}; border-radius: 2px; transition: width 0.3s;"></div>
             </div>
             <div style="width: 4px; height: 10px; background-color: #888; border-radius: 0 2px 2px 0; margin-left: 2px;"></div>
@@ -355,7 +427,6 @@ elif st.session_state.page == "tracker":
           "entries": list(st.session_state.active_entries),
       })
 
-      # Under budget carryover logic: transfer remaining portion to next week's budget
       rem_portion = max(0.0, round(total_weekly_budget - total_weekly_spent, 2))
       st.session_state.weekly_budget = rem_portion
       if rem_portion > 0:
@@ -370,23 +441,30 @@ elif st.session_state.page == "tracker":
             f" Budget Per Week' to set Week {current_week_num + 1}'s budget."
         )
 
-      # Reset active week vectors and advance calendar by 7 days
       st.session_state.week_counter += 1
       st.session_state.week_start_date = start_date + datetime.timedelta(days=7)
       st.session_state.active_cat_vectors = {c: [] for c in CATEGORIES}
       st.session_state.active_entries = []
       st.rerun()
 
-  # Live Category Vectors Display
+  # Live Category Vectors Display (2x2 grid on mobile, 4 across on desktop)
   st.subheader(f"Week {current_week_num} Category Vectors")
   v_cols = st.columns(4)
   for i, cat in enumerate(CATEGORIES):
     cat_vec = st.session_state.active_cat_vectors[cat]
     cat_sum = current_week_vec[i]
+    vec_str = str(cat_vec) if cat_vec else "[0]"
     with v_cols[i]:
-      st.markdown(f"**{cat} ({CAT_CODES[cat]})**")
-      st.write(f"₱{cat_sum:,.2f}")
-      st.caption(f"Vec: {cat_vec if cat_vec else '[0]'}")
+      st.markdown(
+          f"""
+          <div class="cat-card">
+              <div class="cat-card-title">{cat} ({CAT_CODES[cat]})</div>
+              <div class="cat-card-val">₱{cat_sum:,.2f}</div>
+              <div class="cat-card-vec">Vec: {vec_str}</div>
+          </div>
+          """,
+          unsafe_allow_html=True,
+      )
 
   if st.session_state.active_entries:
     with st.expander("Logged Expenses This Week", expanded=False):
@@ -449,11 +527,12 @@ elif st.session_state.page == "tracker":
       w_cols = st.columns(4)
       for w_pos in range(4):
         with w_cols[w_pos]:
+          st.markdown('<span class="week-box-marker"></span>', unsafe_allow_html=True)
           if w_pos < len(m_data["weeks"]):
             w_rec = m_data["weeks"][w_pos]
             if st.button(
-                f"Week {w_rec['week_num']}\n₱{w_rec['total']:,.2f}",
-                key=f"view_m{m_data['month_num']}_w{w_rec['week_num']}",
+                f"Week {w_pos + 1}\n₱{w_rec['total']:,.2f}",
+                key=f"view_m{m_data['month_num']}_w{w_pos + 1}",
             ):
               hud_week_details(w_rec)
           else:
@@ -524,7 +603,10 @@ elif st.session_state.page == "tracker":
           f"Month {m['month_num']} (₱{m['total']:,.2f})" for m in months_list
       ]
       idx_a = st.selectbox(
-          "Month A (Old Month)", range(len(m_labels)), format_func=lambda i: m_labels[i], index=0
+          "Month A (Old Month)",
+          range(len(m_labels)),
+          format_func=lambda i: m_labels[i],
+          index=0,
       )
       idx_b = st.selectbox(
           "Month B (New Month)",
@@ -567,7 +649,10 @@ elif st.session_state.page == "tracker":
         decimal_result = 100.0 / total_spent_a
         pct_vec = scalar_multiply(result_vec, decimal_result)
         overall_pct = round(
-            ((category_dot_product_total(month_b_vec) - total_spent_a) * decimal_result),
+            (
+                (category_dot_product_total(month_b_vec) - total_spent_a)
+                * decimal_result
+            ),
             2,
         )
       else:
@@ -586,23 +671,30 @@ elif st.session_state.page == "tracker":
 
       if actual_peso_diff > 0:
         st.error(
-            f"**Actual Peso Difference (||Month B|| - ||Month A||):** +₱{actual_peso_diff:,.2f} Increase"
+            "**Actual Peso Difference (||Month B|| - ||Month A||):**"
+            f" +₱{actual_peso_diff:,.2f} Increase"
         )
       elif actual_peso_diff < 0:
         st.success(
-            f"**Actual Peso Difference (||Month B|| - ||Month A||):** -₱{abs(actual_peso_diff):,.2f} Decrease"
+            "**Actual Peso Difference (||Month B|| - ||Month A||):**"
+            f" -₱{abs(actual_peso_diff):,.2f} Decrease"
         )
       else:
-        st.info("**Actual Peso Difference (||Month B|| - ||Month A||):** ₱0.00 (No Change)")
+        st.info(
+            "**Actual Peso Difference (||Month B|| - ||Month A||):** ₱0.00 (No"
+            " Change)"
+        )
 
       sign_overall = "+" if overall_pct > 0 else ""
       st.info(
-          f"**Overall Percentage Change (Month B vs Month A):** {sign_overall}{overall_pct}%"
+          "**Overall Percentage Change (Month B vs Month A):**"
+          f" {sign_overall}{overall_pct}%"
       )
 
       st.write("**Percentage Increase / Decrease per Category:**")
       for cat, pct, diff_val in zip(CATEGORIES, pct_vec, result_vec):
         sign = "+" if pct > 0 else ""
         st.write(
-            f"• **{cat} ({CAT_CODES[cat]}):** {sign}{pct}% ({sign}₱{diff_val:,.2f})"
+            f"• **{cat} ({CAT_CODES[cat]}):** {sign}{pct}%"
+            f" ({sign}₱{diff_val:,.2f})"
         )
