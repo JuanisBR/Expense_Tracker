@@ -38,30 +38,65 @@ st.set_page_config(page_title="Expense Tracker", layout="centered")
 st.markdown(
     """
     <style>
-    .stApp {
-        background: radial-gradient(circle at top right, #1b2838 0%, #0e1117 65%);
+    :root {
+        color-scheme: dark !important;
+    }
+    .stApp, [data-testid="stAppViewContainer"], [data-testid="stHeader"] {
+        background: radial-gradient(circle at top right, #1b2838 0%, #0e1117 65%) !important;
+        color: #f0f2f6 !important;
+    }
+    .stApp p, .stApp label, .stApp h1, .stApp h2, .stApp h3, .stApp span, .stApp div {
+        color: #f0f2f6;
     }
     section[data-testid="stSidebar"] {
-        background-color: #11161f;
+        background-color: #11161f !important;
         border-right: 1px solid rgba(255, 255, 255, 0.08);
     }
+    /* Force dark inputs, number boxes, date pickers, and dropdowns even on Light Mode phones */
+    input, textarea, select,
+    div[data-baseweb="input"] > div,
+    div[data-baseweb="base-input"],
+    div[data-baseweb="select"] > div {
+        background-color: #1a2230 !important;
+        color: #f0f2f6 !important;
+        border-color: rgba(255, 255, 255, 0.18) !important;
+    }
+    div[data-baseweb="popover"] ul,
+    div[data-baseweb="popover"] li,
+    div[role="listbox"] {
+        background-color: #1a2230 !important;
+        color: #f0f2f6 !important;
+    }
+    div[data-testid="stNumberInput"] button {
+        background-color: #253042 !important;
+        color: #f0f2f6 !important;
+    }
+    div[role="dialog"] {
+        background-color: #131923 !important;
+        color: #f0f2f6 !important;
+        border: 1px solid rgba(255, 255, 255, 0.15) !important;
+    }
     div[data-testid="stExpander"] {
-        background-color: rgba(255, 255, 255, 0.03);
-        border: 1px solid rgba(255, 255, 255, 0.1);
+        background-color: rgba(255, 255, 255, 0.03) !important;
+        border: 1px solid rgba(255, 255, 255, 0.1) !important;
         border-radius: 10px;
         margin-bottom: 6px;
     }
     div.stButton > button {
-        background: linear-gradient(90deg, #21c354, #179b40);
-        color: white;
-        border: none;
+        background: linear-gradient(90deg, #21c354, #179b40) !important;
+        color: #ffffff !important;
+        border: none !important;
         border-radius: 8px;
         padding: 0.5rem 0.9rem;
         font-weight: 600;
         width: 100%;
         transition: transform 0.15s ease;
     }
-    div.stButton > button:hover {
+    div.stButton > button:disabled {
+        background: rgba(255, 255, 255, 0.08) !important;
+        color: #7c8594 !important;
+    }
+    div.stButton > button:hover:not(:disabled) {
         transform: translateY(-1px);
         box-shadow: 0 4px 12px rgba(33, 195, 84, 0.3);
     }
@@ -81,15 +116,16 @@ st.markdown(
         font-weight: 700;
         font-size: 0.95rem;
         margin-bottom: 2px;
+        color: #f0f2f6 !important;
     }
     .cat-card-val {
         font-size: 1.15rem;
         font-weight: 600;
-        color: #21c354;
+        color: #21c354 !important;
     }
     .cat-card-vec {
         font-size: 0.78rem;
-        color: #9aa4b2;
+        color: #9aa4b2 !important;
         word-break: break-word;
     }
 
