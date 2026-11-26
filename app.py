@@ -126,6 +126,21 @@ st.markdown(
         color: #9aa4b2 !important;
         word-break: break-word;
     }
+    /* Make the right column flex-centered so the circle and Edit Profile are dead-even ("pantay") */
+    div[data-testid="stHorizontalBlock"]:has(.battery-wrap) > div:last-child div[data-testid="stVerticalBlock"] {
+        display: flex !important;
+        flex-direction: column !important;
+        align-items: center !important;
+        justify-content: center !important;
+    }
+    div[data-testid="stHorizontalBlock"]:has(.battery-wrap) > div:last-child div.stButton {
+        width: 124px !important;
+        display: flex !important;
+        justify-content: center !important;
+    }
+    div[data-testid="stHorizontalBlock"]:has(.battery-wrap) > div:last-child div.stButton > button {
+        width: 124px !important;
+    }
 
     /* --- MOBILE RESPONSIVE LAYOUT --- */
     @media (max-width: 768px) {
@@ -142,7 +157,6 @@ st.markdown(
         h2, h3 {
             font-size: 1.2rem !important;
         }
-        /* Keep header + circle gauge and action title + Show Formula side-by-side on mobile */
         div[data-testid="stHorizontalBlock"]:has(.battery-wrap),
         div[data-testid="stHorizontalBlock"]:has(.op-header-marker) {
             flex-direction: row !important;
@@ -219,6 +233,13 @@ def compute_weekly_vector(cat_vectors_dict):
   ]
 
 
+def delete_active_expense(entry_idx):
+  entry = st.session_state.active_entries.pop(entry_idx)
+  cat_list = st.session_state.active_cat_vectors[entry["category"]]
+  if entry["price"] in cat_list:
+    cat_list.remove(entry["price"])
+
+
 # --- HUD DIALOGS ---
 @st.dialog("Linear Algebra Formula")
 def hud_show_formula(action_num):
@@ -264,8 +285,17 @@ def hud_show_formula(action_num):
   elif action_num == 3:
     st.subheader("3. Spend INC/DEC")
     st.write("**1. Difference Vector (Vector Subtraction):**")
+    st.caption(
+        "Where $\\vec{M}_B$ is the newer month and $\\vec{M}_A$ is the"
+        " previous/older month."
+    )
     st.latex(r"\vec{R} = \vec{M}_B - \vec{M}_A")
-    st.write("**2. Percentage Change per Category (Scalar Multiplication):**")
+    st.write("**2. Percentage Change (Total-Month) (Scalar Multiplication):**")
+    st.caption(
+        "Under the 100 in the denominator, a dot product ($\\vec{M}_A \\cdot"
+        " [1, 1, 1, 1]$) is applied to get a decimal value as a scalar"
+        " multiplier."
+    )
     st.latex(
         r"\vec{P} = \left(\frac{100}{\vec{M}_A \cdot [1, 1, 1, 1]}\right)"
         r" \cdot \vec{R}"
@@ -416,6 +446,25 @@ elif st.session_state.page == "tracker":
   with st.sidebar:
     st.title("Expense Record")
     st.divider()
+
+    st.subheader(f"Week {st.session_state.week_counter} (Current)")
+    if not st.session_state.active_entries:
+      st.caption("No expenses logged this week yet.")
+    else:
+      for idx, item in enumerate(st.session_state.active_entries):
+        rec_col, del_col = st.columns([4, 1])
+        with rec_col:
+          st.write(
+              f"**{item['name']}** — ₱{item['price']:,.2f}"
+              f" [{CAT_CODES[item['category']]}]"
+          )
+        with del_col:
+          if st.button("🗑️", key=f"sidebar_del_{idx}", help="Delete expense"):
+            delete_active_expense(idx)
+            st.rerun()
+
+    st.divider()
+    st.subheader("Finished Weeks")
     if not st.session_state.saved_weeks:
       st.caption("No finished weeks yet. Finish a week to record it here.")
     else:
@@ -431,24 +480,6 @@ elif st.session_state.page == "tracker":
   current_week_vec = compute_weekly_vector(st.session_state.active_cat_vectors)
   total_weekly_spent = category_dot_product_total(current_week_vec)
 
-  header_left, header_right = st.columns([3, 1])
-  with header_left:
-    st.title(f"{st.session_state.user_name}'s Tracker")
-  with header_right:
-    battery_slot = st.empty()
-
-  info_col, btn_col = st.columns([3, 1])
-  with info_col:
-    st.caption(
-        f"Week {current_week_num}: {start_date.strftime('%b %d')} -"
-        f" {end_date.strftime('%b %d, %Y')}  |  Budget:"
-        f" ₱{total_weekly_budget:,.2f}"
-    )
-  with btn_col:
-    if st.button("Edit Profile"):
-      st.session_state.page = "profile"
-      st.rerun()
-
   remaining = total_weekly_budget - total_weekly_spent
   remaining_ratio = (
       (remaining / total_weekly_budget) if total_weekly_budget > 0 else 0.0
@@ -462,24 +493,39 @@ elif st.session_state.page == "tracker":
   else:
     bar_color = "#21c354"
 
-  radius = 24
+  radius = 50
   circumference = 2 * math.pi * radius
   dash_offset = circumference * (1 - (fill_pct / 100.0))
+  rem_display = (
+      f"₱{remaining:,.0f}" if remaining >= 0 else f"-₱{abs(remaining):,.0f}"
+  )
 
-  battery_slot.markdown(
-      f"""
-        <div class="battery-wrap" style="display: flex; align-items: center; justify-content: flex-end; margin-top: 12px;">
-            <svg width="62" height="62" viewBox="0 0 62 62">
-                <circle cx="31" cy="31" r="{radius}" fill="rgba(0,0,0,0.35)" stroke="rgba(255,255,255,0.14)" stroke-width="6" />
-                <circle cx="31" cy="31" r="{radius}" fill="none" stroke="{bar_color}" stroke-width="6"
+  top_left, top_right = st.columns([3, 1])
+  with top_left:
+    st.title(f"{st.session_state.user_name}'s Tracker")
+    st.caption(
+        f"Week {current_week_num}: {start_date.strftime('%b %d')} -"
+        f" {end_date.strftime('%b %d, %Y')}  |  Budget:"
+        f" ₱{total_weekly_budget:,.2f}"
+    )
+  with top_right:
+    st.markdown(
+        f"""
+        <div class="battery-wrap" style="display: flex; align-items: center; justify-content: center; width: 124px; margin: 0 auto 8px auto;">
+            <svg width="124" height="124" viewBox="0 0 124 124">
+                <circle cx="62" cy="62" r="{radius}" fill="rgba(0,0,0,0.35)" stroke="rgba(255,255,255,0.14)" stroke-width="9" />
+                <circle cx="62" cy="62" r="{radius}" fill="none" stroke="{bar_color}" stroke-width="9"
                     stroke-dasharray="{circumference:.2f}" stroke-dashoffset="{dash_offset:.2f}"
-                    stroke-linecap="round" transform="rotate(-90 31 31)" />
-                <text x="31" y="35" text-anchor="middle" fill="#f0f2f6" font-size="12" font-weight="700">{int(round(fill_pct))}%</text>
+                    stroke-linecap="round" transform="rotate(-90 62 62)" />
+                <text x="62" y="67" text-anchor="middle" fill="#f0f2f6" font-size="16" font-weight="700">{rem_display}</text>
             </svg>
         </div>
         """,
-      unsafe_allow_html=True,
-  )
+        unsafe_allow_html=True,
+    )
+    if st.button("Edit Profile"):
+      st.session_state.page = "profile"
+      st.rerun()
 
   if st.session_state.carryover_notice:
     st.info(st.session_state.carryover_notice)
@@ -560,15 +606,20 @@ elif st.session_state.page == "tracker":
 
   if st.session_state.active_entries:
     with st.expander("Logged Expenses This Week", expanded=False):
-      for item in st.session_state.active_entries:
-        st.write(
-            f"• **{item['name']}** — ₱{item['price']:,.2f} [{item['category']}]"
-            f" ({item['day_label']})"
-        )
+      for idx, item in enumerate(st.session_state.active_entries):
+        exp_col, btn_col = st.columns([5, 1])
+        with exp_col:
+          st.write(
+              f"• **{item['name']}** — ₱{item['price']:,.2f}"
+              f" [{item['category']}] ({item['day_label']})"
+          )
+        with btn_col:
+          if st.button("🗑️ Delete", key=f"main_del_{idx}"):
+            delete_active_expense(idx)
+            st.rerun()
 
   st.divider()
 
-  # --- OPERATIONS DROPDOWN MENU ---
   menu = st.selectbox(
       "Choose an operation",
       [
