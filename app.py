@@ -9,7 +9,6 @@ def dot_product(v1, v2):
 
 
 def category_dot_product_total(cat_vector):
-  # Each category is a vector of items/days; multiply by an all-1s vector of matching length
   if not cat_vector:
     return 0.0
   ones_vector = [1.0] * len(cat_vector)
@@ -52,7 +51,6 @@ st.markdown(
         background-color: #11161f !important;
         border-right: 1px solid rgba(255, 255, 255, 0.08);
     }
-    /* Force dark inputs, number boxes, date pickers, and dropdowns even on Light Mode phones */
     input, textarea, select,
     div[data-baseweb="input"] > div,
     div[data-baseweb="base-input"],
@@ -144,24 +142,26 @@ st.markdown(
         h2, h3 {
             font-size: 1.2rem !important;
         }
-        /* Keep header + battery bar side-by-side on mobile */
-        div[data-testid="stHorizontalBlock"]:has(.battery-wrap) {
+        /* Keep header + circle gauge and action title + Show Formula side-by-side on mobile */
+        div[data-testid="stHorizontalBlock"]:has(.battery-wrap),
+        div[data-testid="stHorizontalBlock"]:has(.op-header-marker) {
             flex-direction: row !important;
             align-items: center !important;
             flex-wrap: nowrap !important;
         }
-        div[data-testid="stHorizontalBlock"]:has(.battery-wrap) > div:first-child {
+        div[data-testid="stHorizontalBlock"]:has(.battery-wrap) > div:first-child,
+        div[data-testid="stHorizontalBlock"]:has(.op-header-marker) > div:first-child {
             width: 65% !important;
             flex: 1 1 65% !important;
         }
-        div[data-testid="stHorizontalBlock"]:has(.battery-wrap) > div:last-child {
+        div[data-testid="stHorizontalBlock"]:has(.battery-wrap) > div:last-child,
+        div[data-testid="stHorizontalBlock"]:has(.op-header-marker) > div:last-child {
             width: 35% !important;
             flex: 1 1 35% !important;
         }
         .battery-wrap {
             margin-top: 0px !important;
         }
-        /* Arrange 4-column grids into a clean 2x2 grid on phones */
         div[data-testid="stHorizontalBlock"]:has(.cat-card),
         div[data-testid="stHorizontalBlock"]:has(.week-box-marker) {
             flex-wrap: wrap !important;
@@ -183,7 +183,6 @@ st.markdown(
     unsafe_allow_html=True,
 )
 
-# Fixed 4 Categories: Food (F), Transportation (T), Bills (B), Others (O)
 CATEGORIES = ["Food", "Transportation", "Bills", "Others"]
 CAT_CODES = {
     "Food": "F",
@@ -204,7 +203,6 @@ if "week_start_date" not in st.session_state:
 if "week_counter" not in st.session_state:
   st.session_state.week_counter = 1
 
-# Each category stores its own vector of logged expenses for the active week
 if "active_cat_vectors" not in st.session_state:
   st.session_state.active_cat_vectors = {c: [] for c in CATEGORIES}
 if "active_entries" not in st.session_state:
@@ -216,13 +214,67 @@ if "carryover_notice" not in st.session_state:
 
 
 def compute_weekly_vector(cat_vectors_dict):
-  # Apply dot product with an all-1s vector to each category vector to form [F, T, B, O]
   return [
       category_dot_product_total(cat_vectors_dict[cat]) for cat in CATEGORIES
   ]
 
 
-# --- HUD DIALOGS (FLOATING POPUPS) ---
+# --- HUD DIALOGS ---
+@st.dialog("Linear Algebra Formula")
+def hud_show_formula(action_num):
+  st.info(
+      "**Category Vector Legend [F, T, B, O]:**\n"
+      "- **F** = Food\n"
+      "- **T** = Transportation\n"
+      "- **B** = Bills\n"
+      "- **O** = Others"
+  )
+
+  if action_num == 1:
+    st.subheader("1. View Total Expense")
+    st.write("**Dot Product per Category & Weekly Total:**")
+    st.latex(
+        r"\text{Category Total} = \vec{c} \cdot \vec{1} = \sum_{i=1}^{n} c_i"
+        r" \times 1"
+    )
+    st.latex(r"\vec{w} = [F,\; T,\; B,\; O]")
+    st.latex(
+        r"\text{Weekly Total} = \vec{w} \cdot [1, 1, 1, 1] = F + T + B + O"
+    )
+    st.write("**1-Month Total (4 Weeks Combined):**")
+    st.latex(
+        r"\vec{M} = \vec{w}_1 + \vec{w}_2 + \vec{w}_3 + \vec{w}_4 = [F_M,\;"
+        r" T_M,\; B_M,\; O_M]"
+    )
+    st.latex(
+        r"\text{1-Month Total} = \vec{M} \cdot [1, 1, 1, 1] = F_M + T_M + B_M"
+        r" + O_M"
+    )
+  elif action_num == 2:
+    st.subheader("2. Total Expense Per Month")
+    st.write("**Vector Addition of 4 Weekly Vectors (1-Month Total):**")
+    st.latex(
+        r"\vec{M} = \vec{w}_1 + \vec{w}_2 + \vec{w}_3 + \vec{w}_4 = [F_M,\;"
+        r" T_M,\; B_M,\; O_M]"
+    )
+    st.latex(
+        r"\text{1-Month Total} = \vec{M} \cdot [1, 1, 1, 1] = F_M + T_M + B_M"
+        r" + O_M"
+    )
+  elif action_num == 3:
+    st.subheader("3. Spend INC/DEC")
+    st.write("**1. Difference Vector (Vector Subtraction):**")
+    st.latex(r"\vec{R} = \vec{M}_B - \vec{M}_A")
+    st.write("**2. Percentage Change per Category (Scalar Multiplication):**")
+    st.latex(
+        r"\vec{P} = \left(\frac{100}{\vec{M}_A \cdot [1, 1, 1, 1]}\right)"
+        r" \cdot \vec{R}"
+    )
+    st.write("**3. Actual Peso Difference (Euclidean Vector Norm):**")
+    st.latex(r"\|\vec{M}\| = \sqrt{F^2 + T^2 + B^2 + O^2}")
+    st.latex(r"\text{Actual Peso Shift} = \|\vec{M}_B\| - \|\vec{M}_A\|")
+
+
 @st.dialog("Add Expense")
 def hud_add_expense():
   start_date = st.session_state.week_start_date
@@ -282,8 +334,11 @@ def hud_set_budget():
     final_budget = slider_val
 
   if st.button("Save Weekly Budget"):
-    st.session_state.weekly_budget = float(final_budget)
-    st.rerun()
+    if final_budget <= 0:
+      st.error("Invalid budget: Weekly budget must be greater than ₱0.")
+    else:
+      st.session_state.weekly_budget = float(final_budget)
+      st.rerun()
 
 
 @st.dialog("Week Daily Breakdown (Mon - Sun)")
@@ -345,6 +400,8 @@ if st.session_state.page == "profile":
   if st.button("Save & Continue to Tracker"):
     if not name_input.strip():
       st.warning("Please enter your name first.")
+    elif budget_input <= 0:
+      st.error("Invalid budget: Initial weekly budget must be greater than ₱0.")
     else:
       st.session_state.user_name = name_input.strip()
       st.session_state.weekly_budget = float(budget_input)
@@ -356,7 +413,6 @@ if st.session_state.page == "profile":
 # PAGE 2: MAIN EXPENSE TRACKER
 # ==========================================
 elif st.session_state.page == "tracker":
-  # --- LEFT SIDEBAR: EXPENSE RECORD ---
   with st.sidebar:
     st.title("Expense Record")
     st.divider()
@@ -372,18 +428,15 @@ elif st.session_state.page == "tracker":
   end_date = start_date + datetime.timedelta(days=6)
   current_week_num = st.session_state.week_counter
 
-  # Compute active weekly vector [F, T, B, O] using dot product per category
   current_week_vec = compute_weekly_vector(st.session_state.active_cat_vectors)
   total_weekly_spent = category_dot_product_total(current_week_vec)
 
-  # Top Header Row with Title on Left and Draining Battery Bar on Right
   header_left, header_right = st.columns([3, 1])
   with header_left:
     st.title(f"{st.session_state.user_name}'s Tracker")
   with header_right:
     battery_slot = st.empty()
 
-  # Sub-header info + Edit Profile
   info_col, btn_col = st.columns([3, 1])
   with info_col:
     st.caption(
@@ -396,7 +449,6 @@ elif st.session_state.page == "tracker":
       st.session_state.page = "profile"
       st.rerun()
 
-  # Render Draining Battery Bar (stays aligned on mobile too)
   remaining = total_weekly_budget - total_weekly_spent
   remaining_ratio = (
       (remaining / total_weekly_budget) if total_weekly_budget > 0 else 0.0
@@ -410,19 +462,25 @@ elif st.session_state.page == "tracker":
   else:
     bar_color = "#21c354"
 
+  radius = 24
+  circumference = 2 * math.pi * radius
+  dash_offset = circumference * (1 - (fill_pct / 100.0))
+
   battery_slot.markdown(
       f"""
-        <div class="battery-wrap" style="display: flex; align-items: center; justify-content: flex-end; margin-top: 22px;">
-            <div style="width: 96px; height: 22px; border: 2px solid #888; border-radius: 5px; padding: 2px; background-color: rgba(0,0,0,0.3);">
-                <div style="width: {fill_pct}%; height: 100%; background-color: {bar_color}; border-radius: 2px; transition: width 0.3s;"></div>
-            </div>
-            <div style="width: 4px; height: 10px; background-color: #888; border-radius: 0 2px 2px 0; margin-left: 2px;"></div>
+        <div class="battery-wrap" style="display: flex; align-items: center; justify-content: flex-end; margin-top: 12px;">
+            <svg width="62" height="62" viewBox="0 0 62 62">
+                <circle cx="31" cy="31" r="{radius}" fill="rgba(0,0,0,0.35)" stroke="rgba(255,255,255,0.14)" stroke-width="6" />
+                <circle cx="31" cy="31" r="{radius}" fill="none" stroke="{bar_color}" stroke-width="6"
+                    stroke-dasharray="{circumference:.2f}" stroke-dashoffset="{dash_offset:.2f}"
+                    stroke-linecap="round" transform="rotate(-90 31 31)" />
+                <text x="31" y="35" text-anchor="middle" fill="#f0f2f6" font-size="12" font-weight="700">{int(round(fill_pct))}%</text>
+            </svg>
         </div>
         """,
       unsafe_allow_html=True,
   )
 
-  # Budget Status Alerts (Exceeding vs Under Budget Carryover)
   if st.session_state.carryover_notice:
     st.info(st.session_state.carryover_notice)
     st.session_state.carryover_notice = ""
@@ -441,7 +499,6 @@ elif st.session_state.page == "tracker":
 
   st.divider()
 
-  # --- SCALAR HUD ACTION BUTTONS ---
   act_col1, act_col2, act_col3 = st.columns(3)
   with act_col1:
     if st.button("➕ Add Expense"):
@@ -483,7 +540,6 @@ elif st.session_state.page == "tracker":
       st.session_state.active_entries = []
       st.rerun()
 
-  # Live Category Vectors Display (2x2 grid on mobile, 4 across on desktop)
   st.subheader(f"Week {current_week_num} Category Vectors")
   v_cols = st.columns(4)
   for i, cat in enumerate(CATEGORIES):
@@ -512,19 +568,18 @@ elif st.session_state.page == "tracker":
 
   st.divider()
 
-  # --- OPERATIONS DROPDOWN MENU (CLICK-ONLY) ---
+  # --- OPERATIONS DROPDOWN MENU ---
   menu = st.selectbox(
       "Choose an operation",
       [
           "1. View Total Expense",
           "2. Total Expense Per Month",
-          "3. Spending Increase/Decrease (Comparison of two months)",
+          "3. Spend INC/DEC",
       ],
   )
 
   st.divider()
 
-  # Combine saved weeks + active week for display and monthly grouping
   all_weeks = list(st.session_state.saved_weeks)
   all_weeks.append({
       "week_num": current_week_num,
@@ -538,7 +593,6 @@ elif st.session_state.page == "tracker":
       "entries": list(st.session_state.active_entries),
   })
 
-  # Group weeks into Months (4 weeks per month)
   months_list = []
   for m_idx in range(0, len(all_weeks), 4):
     chunk = all_weeks[m_idx : m_idx + 4]
@@ -557,13 +611,24 @@ elif st.session_state.page == "tracker":
   # OPERATION 1: VIEW TOTAL EXPENSE
   # ==========================================
   if menu.startswith("1."):
-    st.subheader("View Total Expense")
+    op_left, op_right = st.columns([3, 1])
+    with op_left:
+      st.subheader("1. View Total Expense")
+    with op_right:
+      st.markdown(
+          '<span class="op-header-marker"></span>', unsafe_allow_html=True
+      )
+      if st.button("Show Formula", key="formula_op1"):
+        hud_show_formula(1)
+
     for idx, m_data in enumerate(months_list):
       st.markdown(f"### Month {m_data['month_num']}")
       w_cols = st.columns(4)
       for w_pos in range(4):
         with w_cols[w_pos]:
-          st.markdown('<span class="week-box-marker"></span>', unsafe_allow_html=True)
+          st.markdown(
+              '<span class="week-box-marker"></span>', unsafe_allow_html=True
+          )
           if w_pos < len(m_data["weeks"]):
             w_rec = m_data["weeks"][w_pos]
             if st.button(
@@ -589,12 +654,15 @@ elif st.session_state.page == "tracker":
   # OPERATION 2: TOTAL EXPENSE PER MONTH
   # ==========================================
   elif menu.startswith("2."):
-    st.subheader("Total Expense Per Month")
-    st.caption(
-        "Step 1: Dot Product per category vector × [1, 1, ...] gives each"
-        " weekly vector [F, T, B, O]. Step 2: Vector Addition of 4 weekly"
-        " vectors gives the Monthly Vector."
-    )
+    op_left, op_right = st.columns([3, 1])
+    with op_left:
+      st.subheader("2. Total Expense Per Month")
+    with op_right:
+      st.markdown(
+          '<span class="op-header-marker"></span>', unsafe_allow_html=True
+      )
+      if st.button("Show Formula", key="formula_op2"):
+        hud_show_formula(2)
 
     month_names = [f"Month {m['month_num']}" for m in months_list]
     chosen_m_label = st.selectbox("Select Month to Calculate", month_names)
@@ -616,10 +684,19 @@ elif st.session_state.page == "tracker":
       )
 
   # ==========================================
-  # OPERATION 3: SPENDING INCREASE/DECREASE
+  # OPERATION 3: SPEND INC/DEC
   # ==========================================
   elif menu.startswith("3."):
-    st.subheader("Spending Increase / Decrease (Comparison of Two Months)")
+    op_left, op_right = st.columns([3, 1])
+    with op_left:
+      st.subheader("3. Spend INC/DEC")
+    with op_right:
+      st.markdown(
+          '<span class="op-header-marker"></span>', unsafe_allow_html=True
+      )
+      if st.button("Show Formula", key="formula_op3"):
+        hud_show_formula(3)
+
     input_source = st.radio(
         "Select source for Month A and Month B",
         [
@@ -676,10 +753,8 @@ elif st.session_state.page == "tracker":
           )
 
     if st.button("Compare Month A and Month B"):
-      # 1. Vector Subtraction: Result Vector = Month B - Month A
       result_vec = subtract_vectors(month_b_vec, month_a_vec)
 
-      # 2. Percentage: (100 / Total Actual Spent for Month A) * Result Vector
       total_spent_a = category_dot_product_total(month_a_vec)
       if total_spent_a > 0:
         decimal_result = 100.0 / total_spent_a
@@ -695,7 +770,6 @@ elif st.session_state.page == "tracker":
         pct_vec = [0.0, 0.0, 0.0, 0.0]
         overall_pct = 0.0
 
-      # 3. Actual Peso (NORM): ||Month B|| - ||Month A||
       norm_b = vector_norm(month_b_vec)
       norm_a = vector_norm(month_a_vec)
       actual_peso_diff = round(norm_b - norm_a, 2)
