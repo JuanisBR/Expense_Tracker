@@ -283,7 +283,7 @@ def hud_show_formula(action_num):
         r" + O_M"
     )
   elif action_num == 3:
-    st.subheader("3. Spend INC/DEC")
+    st.subheader("3. Change in Spending")
     st.write("**1. Difference Vector (Vector Subtraction):**")
     st.caption(
         "Where $\\vec{M}_B$ is the newer month and $\\vec{M}_A$ is the"
@@ -625,7 +625,7 @@ elif st.session_state.page == "tracker":
       [
           "1. View Total Expense",
           "2. Total Expense Per Month",
-          "3. Spend INC/DEC",
+          "3. Change in Spending",
       ],
   )
 
@@ -735,12 +735,12 @@ elif st.session_state.page == "tracker":
       )
 
   # ==========================================
-  # OPERATION 3: SPEND INC/DEC
+  # OPERATION 3: CHANGE IN SPENDING
   # ==========================================
   elif menu.startswith("3."):
     op_left, op_right = st.columns([3, 1])
     with op_left:
-      st.subheader("3. Spend INC/DEC")
+      st.subheader("3. Change in Spending")
     with op_right:
       st.markdown(
           '<span class="op-header-marker"></span>', unsafe_allow_html=True
@@ -756,13 +756,24 @@ elif st.session_state.page == "tracker":
         ],
     )
 
+    comparison_guide = (
+        "**Month B** is compared against **Month A**:\n"
+        "- **Positive (+):** Month B spent more than Month A *(Month B spent"
+        " more)*\n"
+        "- **Negative (-):** Month B spent less than Month A *(Month A spent"
+        " more)*\n"
+        "- **Zero (0):** Both months spent the same"
+    )
+
     if input_source == "Use Recorded Months":
       if len(months_list) < 2:
         st.info(
             "You currently have 1 recorded month. Month A and Month B default"
             " to Month 1 until you finish 4+ weeks, or switch to manual entry"
-            " above."
+            f" above.\n\n---\n\n{comparison_guide}"
         )
+      else:
+        st.info(comparison_guide)
       m_labels = [
           f"Month {m['month_num']} (₱{m['total']:,.2f})" for m in months_list
       ]
@@ -781,6 +792,7 @@ elif st.session_state.page == "tracker":
       month_a_vec = months_list[idx_a]["vector"]
       month_b_vec = months_list[idx_b]["vector"]
     else:
+      st.info(comparison_guide)
       st.write("**Month A (Old Month) [F, T, B, O]**")
       cols_a = st.columns(4)
       month_a_vec = []
