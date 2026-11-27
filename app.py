@@ -283,7 +283,7 @@ def hud_show_formula(action_num):
         r" + O_M"
     )
   elif action_num == 3:
-    st.subheader("3. Change in Spending")
+    st.subheader("3. Spend INC/DEC")
     st.write("**1. Difference Vector (Vector Subtraction):**")
     st.caption(
         "Where $\\vec{M}_B$ is the newer month and $\\vec{M}_A$ is the"
@@ -547,13 +547,13 @@ elif st.session_state.page == "tracker":
 
   act_col1, act_col2, act_col3 = st.columns(3)
   with act_col1:
-    if st.button("➕ Add Expense"):
+    if st.button("➕ Add Expense", use_container_width=True):
       hud_add_expense()
   with act_col2:
-    if st.button("💰 Set Budget Per Week"):
+    if st.button("💰 Set Budget Per Week", use_container_width=True):
       hud_set_budget()
   with act_col3:
-    if st.button("✅ Finish Week"):
+    if st.button("✅ Finish Week", use_container_width=True):
       date_str = (
           f"{start_date.strftime('%b %d')} - {end_date.strftime('%b %d, %Y')}"
       )
@@ -625,7 +625,7 @@ elif st.session_state.page == "tracker":
       [
           "1. View Total Expense",
           "2. Total Expense Per Month",
-          "3. Change in Spending",
+          "3. Spend INC/DEC",
       ],
   )
 
@@ -735,12 +735,12 @@ elif st.session_state.page == "tracker":
       )
 
   # ==========================================
-  # OPERATION 3: CHANGE IN SPENDING
+  # OPERATION 3: SPEND INC/DEC
   # ==========================================
   elif menu.startswith("3."):
     op_left, op_right = st.columns([3, 1])
     with op_left:
-      st.subheader("3. Change in Spending")
+      st.subheader("3. Spend INC/DEC")
     with op_right:
       st.markdown(
           '<span class="op-header-marker"></span>', unsafe_allow_html=True
@@ -756,24 +756,22 @@ elif st.session_state.page == "tracker":
         ],
     )
 
-    comparison_guide = (
-        "**Month B** is compared against **Month A**:\n"
-        "- **Positive (+):** Month B spent more than Month A *(Month B spent"
-        " more)*\n"
-        "- **Negative (-):** Month B spent less than Month A *(Month A spent"
-        " more)*\n"
-        "- **Zero (0):** Both months spent the same"
-    )
-
     if input_source == "Use Recorded Months":
       if len(months_list) < 2:
         st.info(
             "You currently have 1 recorded month. Month A and Month B default"
             " to Month 1 until you finish 4+ weeks, or switch to manual entry"
-            f" above.\n\n---\n\n{comparison_guide}"
+            " above."
         )
-      else:
-        st.info(comparison_guide)
+      st.write(
+          "Month B (New) is Compared Against Month A (Old).\n\n"
+          "Where if the result is:\n"
+          "Positive -> Month B spent more than Month A\n"
+          "-- Month B spent more\n\n"
+          "Negative -> Month B spent less than Month A\n"
+          "-- Month A spent more\n\n"
+          "Zero -> Both Month spent the same"
+      )
       m_labels = [
           f"Month {m['month_num']} (₱{m['total']:,.2f})" for m in months_list
       ]
@@ -792,7 +790,6 @@ elif st.session_state.page == "tracker":
       month_a_vec = months_list[idx_a]["vector"]
       month_b_vec = months_list[idx_b]["vector"]
     else:
-      st.info(comparison_guide)
       st.write("**Month A (Old Month) [F, T, B, O]**")
       cols_a = st.columns(4)
       month_a_vec = []
