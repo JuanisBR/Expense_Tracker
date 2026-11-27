@@ -318,6 +318,23 @@ def delete_active_expense(entry_idx):
   sync_to_db()
 
 
+def delete_saved_week(week_idx):
+  st.session_state.saved_weeks.pop(week_idx)
+  for i, w in enumerate(st.session_state.saved_weeks, start=1):
+    w["week_num"] = i
+
+  if st.session_state.week_counter > 1:
+    st.session_state.week_counter -= 1
+    st.session_state.week_start_date = (
+        st.session_state.week_start_date - datetime.timedelta(days=7)
+    )
+
+  st.session_state.carryover_notice = (
+      "Deleted a recorded week and updated your monthly spent total."
+  )
+  sync_to_db()
+
+
 def get_current_cycle_finished_spent():
   cycle_start_idx = ((st.session_state.week_counter - 1) // 4) * 4
   finished_in_cycle = st.session_state.saved_weeks[cycle_start_idx:]
@@ -542,7 +559,7 @@ if not st.session_state.logged_in:
   tab_login, tab_signup = st.tabs(["Log In", "Sign Up"])
 
   with tab_login:
-    login_user = st.text_input("Username", key="login_user").strip().lower()
+    login_user = st.text_input("Username", key="login_user").strip()
     login_pass = st.text_input("Password", type="password", key="login_pass")
 
     if st.button("Log In", key="btn_login"):
@@ -555,10 +572,13 @@ if not st.session_state.logged_in:
             .eq("username", login_user)
             .execute()
         )
-        if not res.data:
+        matched_rows = [
+            row for row in (res.data or []) if row.get("username") == login_user
+        ]
+        if not matched_rows:
           st.error("Account not found.")
         else:
-          user_row = res.data[0]
+          user_row = matched_rows[0]
           if user_row["password_hash"] != hash_password(login_pass):
             st.error("Wrong password.")
           else:
@@ -573,7 +593,7 @@ if not st.session_state.logged_in:
             st.rerun()
 
   with tab_signup:
-    new_user = st.text_input("Choose a Username", key="signup_user").strip().lower()
+    new_user = st.text_input("Choose a Username", key="signup_user").strip()
     new_pass = st.text_input("Choose a Password", type="password", key="signup_pass")
     confirm_pass = st.text_input("Confirm Password", type="password", key="signup_confirm")
 
@@ -591,7 +611,12 @@ if not st.session_state.logged_in:
             .eq("username", new_user)
             .execute()
         )
-        if existing.data:
+        exact_existing = [
+            row
+            for row in (existing.data or [])
+            if row.get("username") == new_user
+        ]
+        if exact_existing:
           st.error("Username already taken. Pick another one.")
         else:
           st.session_state.logged_in = True
@@ -684,7 +709,7 @@ elif st.session_state.page == "tracker":
         rec_col, del_col = st.columns([4, 1])
         with rec_col:
           st.write(
-              f"**{item['name']}** — ₱{item['price']:,.2f}"
+              f"**{item['name']}** - ₱{item['price']:,.2f}"
               f" [{CAT_CODES[item['category']]}]"
           )
         with del_col:
@@ -697,9 +722,17 @@ elif st.session_state.page == "tracker":
     if not st.session_state.saved_weeks:
       st.caption("No finished weeks yet. Finish a week to record it here.")
     else:
-      for rec in st.session_state.saved_weeks:
-        st.write(f"**Week {rec['week_num']}** — {rec['date_range']}")
-        st.caption(f"Total: ₱{rec['total']:,.2f} | Vector: {rec['vector']}")
+      for w_idx, rec in enumerate(st.session_state.saved_weeks):
+        w_col, w_del_col = st.columns([4, 1])
+        with w_col:
+          st.write(f"**Week {rec['week_num']}** - {rec['date_range']}")
+          st.caption(f"Total: ₱{rec['total']:,.2f} | Vector: {rec['vector']}")
+        with w_del_col:
+          if st.button(
+              "🗑️", key=f"saved_week_del_{w_idx}", help="Delete recorded week"
+          ):
+            delete_saved_week(w_idx)
+            st.rerun()
 
   total_monthly_budget = st.session_state.monthly_budget
   finished_spent_this_month = get_current_cycle_finished_spent()
@@ -762,8 +795,11 @@ elif st.session_state.page == "tracker":
     st.caption(
         f"Week {current_week_num}: {start_date.strftime('%b %d')} -"
         f" {end_date.strftime('%b %d, %Y')}  |  Weekly Budget:"
-        f" {weekly_label}  |  Monthly Cap:"
-        f" ₱{total_monthly_budget:,.2f} (Left: ₱{remaining_monthly_now:,.2f})"
+        f" {weekly_label}"
+    )
+    st.caption(
+        f"Monthly Cap: ₱{total_monthly_budget:,.2f}  |  Left This Month:"
+        f" ₱{remaining_monthly_now:,.2f}"
     )
   with top_right:
     st.markdown(
@@ -797,7 +833,7 @@ elif st.session_state.page == "tracker":
     over_amt = round(total_weekly_spent - total_weekly_budget, 2)
     st.error(
         f"⚠️ Overspent this week by ₱{over_amt:,.2f}! (₱{total_weekly_spent:,.2f}"
-        f" / ₱{total_weekly_budget:,.2f}) — The ₱{over_amt:,.2f} excess is"
+        f" / ₱{total_weekly_budget:,.2f}) - The ₱{over_amt:,.2f} excess is"
         " deducted from your remaining monthly budget"
         f" (₱{remaining_monthly_now:,.2f} left this month)."
     )
@@ -904,7 +940,7 @@ elif st.session_state.page == "tracker":
         exp_col, btn_col = st.columns([5, 1])
         with exp_col:
           st.write(
-              f"• **{item['name']}** — ₱{item['price']:,.2f}"
+              f"• **{item['name']}** - ₱{item['price']:,.2f}"
               f" [{item['category']}] ({item['day_label']})"
           )
         with btn_col:
@@ -1116,7 +1152,7 @@ elif st.session_state.page == "tracker":
         overall_pct = round(
             (
                 (category_dot_product_total(month_b_vec) - total_spent_a)
-                * decimal_result
+                - decimal_result
             ),
             2,
         )
