@@ -158,15 +158,15 @@ st.markdown(
         padding: 0.5rem 0.9rem;
         font-weight: 600;
         width: 100%;
-        transition: transform 0.15s ease;
+        transition: transform 0.18s ease, box-shadow 0.18s ease !important;
     }
     div.stButton > button:disabled {
         background: rgba(255, 255, 255, 0.08) !important;
         color: #7c8594 !important;
     }
     div.stButton > button:hover:not(:disabled) {
-        transform: translateY(-1px);
-        box-shadow: 0 4px 12px rgba(33, 195, 84, 0.3);
+        transform: scale(1.04) !important;
+        box-shadow: 0 6px 16px rgba(33, 195, 84, 0.35) !important;
     }
     div[data-baseweb="select"] input {
         opacity: 0 !important;
@@ -799,17 +799,33 @@ elif st.session_state.page == "tracker":
   top_left, top_right = st.columns([3, 1])
   with top_left:
     st.markdown(
-        f"<h3 style='margin-top: 12px;'>Week {current_week_num}:"
+        f"<h3 style='margin-top: 12px; margin-bottom: 8px;'>Week {current_week_num}:"
         f" {start_date.strftime('%b %d')} - {end_date.strftime('%b %d, %Y')}</h3>",
         unsafe_allow_html=True,
     )
     weekly_label = (
         f"₱{total_weekly_budget:,.2f}" if has_weekly_budget else "Not Set"
     )
-    st.caption(f"Weekly Budget: {weekly_label}")
-    st.caption(
-        f"Monthly Cap: ₱{total_monthly_budget:,.2f}  |  Left This Month:"
-        f" ₱{remaining_monthly_now:,.2f}"
+    st.markdown(
+        f"""
+        <div style="
+            background: rgba(255, 255, 255, 0.06);
+            border: 1px solid rgba(255, 255, 255, 0.14);
+            border-radius: 10px;
+            padding: 10px 14px;
+            margin-top: 4px;
+            display: inline-block;
+        ">
+            <div style="font-size: 0.92rem; color: #f0f2f6; margin-bottom: 4px;">
+                <strong>Weekly Budget:</strong> <span style="color: #21c354; font-weight: 700;">{weekly_label}</span>
+            </div>
+            <div style="font-size: 0.92rem; color: #f0f2f6;">
+                <strong>Monthly Cap:</strong> ₱{total_monthly_budget:,.2f} &nbsp;|&nbsp;
+                <strong>Left This Month:</strong> <span style="color: #21c354; font-weight: 700;">₱{remaining_monthly_now:,.2f}</span>
+            </div>
+        </div>
+        """,
+        unsafe_allow_html=True,
     )
   with top_right:
     st.markdown(
