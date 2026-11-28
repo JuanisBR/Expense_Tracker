@@ -117,6 +117,16 @@ st.markdown(
     .stApp p, .stApp label, .stApp h1, .stApp h2, .stApp h3, .stApp span, .stApp div {
         color: #f0f2f6;
     }
+
+    /* --- FIX STREAMLIT ALERTS IN LIGHT MODE --- */
+    [data-testid="stAlert"],
+    [data-testid="stAlert"] * {
+        color: #0e1117 !important;
+    }
+    [data-testid="stAlert"] {
+        border-radius: 10px !important;
+    }
+
     section[data-testid="stSidebar"] {
         background-color: #11161f !important;
         border-right: 1px solid rgba(255, 255, 255, 0.08);
@@ -150,23 +160,130 @@ st.markdown(
         border-radius: 10px;
         margin-bottom: 6px;
     }
+
+    /* --- DEFAULT / SUB-PAGE & DIALOG BUTTONS --- */
     div.stButton > button {
-        background: linear-gradient(90deg, #21c354, #179b40) !important;
-        color: #ffffff !important;
-        border: none !important;
-        border-radius: 8px;
-        padding: 0.5rem 0.9rem;
-        font-weight: 600;
+        background: #232d3f !important;
+        color: #e6edf7 !important;
+        border: 1px solid rgba(255, 255, 255, 0.16) !important;
+        border-radius: 10px !important;
+        padding: 0.48rem 0.85rem !important;
+        font-weight: 600 !important;
         width: 100%;
-        transition: transform 0.18s ease, box-shadow 0.18s ease !important;
-    }
-    div.stButton > button:disabled {
-        background: rgba(255, 255, 255, 0.08) !important;
-        color: #7c8594 !important;
+        transition: all 0.18s ease !important;
     }
     div.stButton > button:hover:not(:disabled) {
-        transform: scale(1.04) !important;
-        box-shadow: 0 6px 16px rgba(33, 195, 84, 0.35) !important;
+        background: #2e3b52 !important;
+        border-color: rgba(255, 255, 255, 0.32) !important;
+        transform: translateY(-1px) !important;
+        box-shadow: 0 4px 12px rgba(0, 0, 0, 0.35) !important;
+    }
+    div.stButton > button:disabled {
+        background: rgba(255, 255, 255, 0.05) !important;
+        color: #6c7585 !important;
+        border-color: rgba(255, 255, 255, 0.08) !important;
+    }
+
+    /* --- PRIMARY GREEN BUTTONS (Login, Signup, Save, Main Actions) --- */
+    div.stButton > button[kind="primary"] {
+        background: linear-gradient(135deg, #21c354, #158c3a) !important;
+        color: #ffffff !important;
+        border: none !important;
+        border-radius: 999px !important;
+        padding: 0.56rem 1.05rem !important;
+        font-weight: 700 !important;
+        letter-spacing: 0.3px !important;
+        box-shadow: 0 4px 14px rgba(33, 195, 84, 0.28) !important;
+    }
+    div.stButton > button[kind="primary"]:hover:not(:disabled) {
+        transform: scale(1.03) !important;
+        box-shadow: 0 6px 20px rgba(33, 195, 84, 0.45) !important;
+    }
+    div.stButton > button[kind="primary"]:disabled {
+        background: rgba(33, 195, 84, 0.14) !important;
+        color: #7c8594 !important;
+        box-shadow: none !important;
+    }
+
+    /* --- MAIN TRACKER ACTION BAR (Set Budget & Finish Week) --- */
+    div:has(.main-action-marker) + div[data-testid="stHorizontalBlock"] div.stButton > button:not([kind="primary"]) {
+        background: rgba(33, 195, 84, 0.12) !important;
+        color: #5ee687 !important;
+        border: 1.5px solid rgba(33, 195, 84, 0.45) !important;
+        border-radius: 999px !important;
+        padding: 0.54rem 0.9rem !important;
+        font-weight: 700 !important;
+    }
+    div:has(.main-action-marker) + div[data-testid="stHorizontalBlock"] div.stButton > button:not([kind="primary"]):hover:not(:disabled) {
+        background: rgba(33, 195, 84, 0.22) !important;
+        border-color: #21c354 !important;
+        color: #ffffff !important;
+        transform: scale(1.03) !important;
+        box-shadow: 0 4px 14px rgba(33, 195, 84, 0.25) !important;
+    }
+
+    /* --- WEEK BREAKDOWN CARDS IN VIEW TOTAL EXPENSE --- */
+    div[data-testid="stHorizontalBlock"]:has(.week-box-marker) div.stButton > button {
+        background: rgba(255, 255, 255, 0.04) !important;
+        border: 1px solid rgba(255, 255, 255, 0.14) !important;
+        border-radius: 12px !important;
+        padding: 0.65rem 0.5rem !important;
+        font-weight: 600 !important;
+        line-height: 1.35 !important;
+    }
+    div[data-testid="stHorizontalBlock"]:has(.week-box-marker) div.stButton > button:hover:not(:disabled) {
+        background: rgba(33, 195, 84, 0.12) !important;
+        border-color: #21c354 !important;
+    }
+
+    /* --- SHOW FORMULA OUTLINED PILL BUTTON --- */
+    div[data-testid="stHorizontalBlock"]:has(.op-header-marker) div.stButton > button {
+        background: transparent !important;
+        color: #21c354 !important;
+        border: 1px solid #21c354 !important;
+        border-radius: 999px !important;
+        font-size: 0.85rem !important;
+        padding: 0.38rem 0.75rem !important;
+    }
+    div[data-testid="stHorizontalBlock"]:has(.op-header-marker) div.stButton > button:hover {
+        background: rgba(33, 195, 84, 0.15) !important;
+        color: #ffffff !important;
+    }
+
+    /* --- DIALOG TABS & DANGER LOGOUT BUTTON --- */
+    div[role="dialog"] div[data-testid="stHorizontalBlock"] div.stButton > button {
+        background: rgba(255, 255, 255, 0.05) !important;
+        border: 1px solid rgba(255, 255, 255, 0.14) !important;
+        border-radius: 8px !important;
+        font-size: 0.9rem !important;
+    }
+    div[role="dialog"] div[data-testid="stHorizontalBlock"] div.stButton > button:hover {
+        background: rgba(33, 195, 84, 0.16) !important;
+        border-color: #21c354 !important;
+    }
+    div[role="dialog"] div:has(.logout-btn-marker) + div div.stButton > button {
+        background: rgba(255, 75, 75, 0.14) !important;
+        color: #ff7b7b !important;
+        border: 1px solid rgba(255, 75, 75, 0.45) !important;
+        border-radius: 8px !important;
+    }
+    div[role="dialog"] div:has(.logout-btn-marker) + div div.stButton > button:hover {
+        background: #ff4b4b !important;
+        color: #ffffff !important;
+        border-color: #ff4b4b !important;
+    }
+
+    /* --- SIDEBAR DELETE ICON BUTTONS --- */
+    section[data-testid="stSidebar"] div[data-testid="stHorizontalBlock"] div.stButton > button {
+        background: rgba(255, 75, 75, 0.1) !important;
+        border: 1px solid rgba(255, 75, 75, 0.25) !important;
+        border-radius: 8px !important;
+        padding: 0.25rem 0.35rem !important;
+        font-size: 0.85rem !important;
+    }
+    section[data-testid="stSidebar"] div[data-testid="stHorizontalBlock"] div.stButton > button:hover {
+        background: rgba(255, 75, 75, 0.25) !important;
+        border-color: #ff4b4b !important;
     }
 
     /* --- SIDEBAR PROFILE BUTTON WITH SILHOUETTE --- */
@@ -236,6 +353,8 @@ st.markdown(
     }
     div[data-testid="stHorizontalBlock"]:has(.battery-wrap) > div:last-child div.stButton > button {
         width: 124px !important;
+        border-radius: 999px !important;
+        font-size: 0.85rem !important;
     }
 
     /* --- MOBILE RESPONSIVE LAYOUT --- */
@@ -477,7 +596,7 @@ def hud_add_expense():
   exp_cat = st.selectbox("Select its Category", CATEGORIES)
   exp_day_label = st.selectbox("Day of Week", list(day_options.keys()))
 
-  if st.button("Save Expense"):
+  if st.button("Save Expense", type="primary"):
     if not exp_name.strip():
       st.warning("Enter an expense name first.")
     elif exp_price <= 0:
@@ -537,7 +656,7 @@ def hud_set_budget():
     final_budget = 0.0
     st.warning("Your monthly budget has been fully used up.")
 
-  if st.button("Save Weekly Budget"):
+  if st.button("Save Weekly Budget", type="primary"):
     if final_budget <= 0:
       st.error("Invalid budget: Weekly budget must be greater than ₱0.")
     elif final_budget > max_allowed_weekly:
@@ -705,6 +824,10 @@ def hud_user_profile():
 
     st.divider()
 
+    st.markdown(
+        '<div class="logout-btn-marker" style="display: none;"></div>',
+        unsafe_allow_html=True,
+    )
     if st.button("Log Out", key="btn_settings_logout", use_container_width=True):
       for k in list(st.session_state.keys()):
         del st.session_state[k]
@@ -821,7 +944,7 @@ if not st.session_state.logged_in:
     login_user = st.text_input("Username", key="login_user").strip()
     login_pass = st.text_input("Password", type="password", key="login_pass")
 
-    if st.button("Log In", key="btn_login"):
+    if st.button("Log In", key="btn_login", type="primary"):
       if not login_user or not login_pass:
         st.warning("Enter both username and password.")
       else:
@@ -853,10 +976,14 @@ if not st.session_state.logged_in:
 
   with tab_signup:
     new_user = st.text_input("Choose a Username", key="signup_user").strip()
-    new_pass = st.text_input("Choose a Password", type="password", key="signup_pass")
-    confirm_pass = st.text_input("Confirm Password", type="password", key="signup_confirm")
+    new_pass = st.text_input(
+        "Choose a Password", type="password", key="signup_pass"
+    )
+    confirm_pass = st.text_input(
+        "Confirm Password", type="password", key="signup_confirm"
+    )
 
-    if st.button("Create Account", key="btn_signup"):
+    if st.button("Create Account", key="btn_signup", type="primary"):
       if not new_user or not new_pass:
         st.warning("Fill out all fields.")
       elif len(new_pass) < 4:
@@ -935,7 +1062,7 @@ elif st.session_state.page == "profile":
   )
 
   st.write("")
-  if st.button("Save & Continue to Tracker"):
+  if st.button("Save & Continue to Tracker", type="primary"):
     if not name_input.strip():
       st.warning("Please enter your name first.")
     elif monthly_budget_input <= 0:
@@ -1173,10 +1300,15 @@ elif st.session_state.page == "tracker":
 
   st.divider()
 
+  st.markdown(
+      '<div class="main-action-marker" style="display: none;"></div>',
+      unsafe_allow_html=True,
+  )
   act_col1, act_col2, act_col3 = st.columns(3)
   with act_col1:
     if st.button(
-        "Add Expense",
+        "+ Add Expense",
+        type="primary",
         use_container_width=True,
         disabled=(not has_weekly_budget or remaining_monthly_now <= 0),
     ):
@@ -1399,7 +1531,7 @@ elif st.session_state.page == "tracker":
     chosen_m_label = st.selectbox("Select Month to Calculate", month_names)
     chosen_m = months_list[month_names.index(chosen_m_label)]
 
-    if st.button("Calculate Monthly Vector"):
+    if st.button("Calculate Monthly Vector", type="primary"):
       for w in chosen_m["weeks"]:
         st.write(
             f"**Week {w['week_num']} ({w['date_range']}):** Vector ="
@@ -1505,7 +1637,7 @@ elif st.session_state.page == "tracker":
               )
           )
 
-    if st.button("Compare Month A and Month B"):
+    if st.button("Compare Month A and Month B", type="primary"):
       result_vec = subtract_vectors(month_b_vec, month_a_vec)
 
       total_spent_a = category_dot_product_total(month_a_vec)
