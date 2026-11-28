@@ -1330,6 +1330,15 @@ elif st.session_state.page == "tracker":
       if st.button("Show Formula", key="formula_op1"):
         hud_show_formula(1)
 
+    st.caption(
+        "This feature allows users to monitor and review their overall"
+        " expenses. It provides a summary of recorded expenses, making it"
+        " easier to track spending, view expense totals, and understand the"
+        " distribution of expenses through a visual breakdown. This section"
+        " also uses **Dot Product** to calculate the total expenses by"
+        " category and weekly total."
+    )
+
     for idx, m_data in enumerate(months_list):
       st.markdown(f"### Month {m_data['month_num']}")
       w_cols = st.columns(4)
@@ -1373,6 +1382,14 @@ elif st.session_state.page == "tracker":
       if st.button("Show Formula", key="formula_op2"):
         hud_show_formula(2)
 
+    st.caption(
+        "This feature calculates the overall monthly expenses by combining the"
+        " four weekly expense **vectors** using **vector addition**. It"
+        " provides the total amount spent across all four categories: Food,"
+        " Transportation, Bills, and Others, giving users a clear summary of"
+        " their monthly spending."
+    )
+
     month_names = [f"Month {m['month_num']}" for m in months_list]
     chosen_m_label = st.selectbox("Select Month to Calculate", month_names)
     chosen_m = months_list[month_names.index(chosen_m_label)]
@@ -1405,6 +1422,16 @@ elif st.session_state.page == "tracker":
       )
       if st.button("Show Formula", key="formula_op3"):
         hud_show_formula(3)
+
+    st.caption(
+        "This feature compares monthly expenses in four categories: Food,"
+        " Transportation, Bills, and Others. It uses **vector subtraction** to"
+        " calculate spending differences, **scalar multiplication** to"
+        " determine percentage changes, and the **Euclidean vector norm** to"
+        " measure the actual peso shift. This helps users monitor their"
+        " spending habits and identify increases or decreases in monthly"
+        " expenses."
+    )
 
     input_source = st.radio(
         "Select source for Month A and Month B",
