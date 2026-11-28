@@ -615,6 +615,25 @@ def hud_user_profile():
       st.rerun()
 
   elif st.session_state.profile_view == "Settings":
+    st.write("**Change Name**")
+    new_display_name = st.text_input(
+        "New Name",
+        value=st.session_state.user_name,
+        key="settings_new_name",
+    ).strip()
+    if st.button("Update Name", key="btn_update_name"):
+      if not new_display_name:
+        st.warning("Name cannot be empty.")
+      elif new_display_name == st.session_state.user_name:
+        st.info("That is already your name.")
+      else:
+        st.session_state.user_name = new_display_name
+        sync_to_db()
+        st.success("Name updated.")
+        st.rerun()
+
+    st.divider()
+
     st.write("**Change Username**")
     new_username = st.text_input(
         "New Username",
