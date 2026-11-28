@@ -168,6 +168,33 @@ st.markdown(
         transform: scale(1.04) !important;
         box-shadow: 0 6px 16px rgba(33, 195, 84, 0.35) !important;
     }
+
+    /* --- SIDEBAR PROFILE BUTTON WITH SILHOUETTE --- */
+    section[data-testid="stSidebar"] div[data-testid="stVerticalBlock"] > div:has(.profile-btn-marker) + div div.stButton > button {
+        background: rgba(255, 255, 255, 0.06) !important;
+        border: 1px solid rgba(255, 255, 255, 0.14) !important;
+        border-radius: 12px !important;
+        padding: 10px 14px 10px 48px !important;
+        min-height: 48px !important;
+        display: flex !important;
+        align-items: center !important;
+        justify-content: center !important;
+        text-align: center !important;
+        font-size: 1.05rem !important;
+        font-weight: 700 !important;
+        color: #f0f2f6 !important;
+        position: relative !important;
+        background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='%2321c354'%3E%3Cpath d='M12 12c2.76 0 5-2.24 5-5s-2.24-5-5-5-5 2.24-5 5 2.24 5 5 5zm0 2c-3.33 0-10 1.67-10 5v3h20v-3c0-3.33-6.67-5-10-5z'/%3E%3C/svg%3E") !important;
+        background-repeat: no-repeat !important;
+        background-position: 14px center !important;
+        background-size: 24px 24px !important;
+    }
+    section[data-testid="stSidebar"] div[data-testid="stVerticalBlock"] > div:has(.profile-btn-marker) + div div.stButton > button:hover {
+        background-color: rgba(33, 195, 84, 0.14) !important;
+        border-color: #21c354 !important;
+        box-shadow: 0 6px 16px rgba(33, 195, 84, 0.25) !important;
+    }
+
     div[data-baseweb="select"] input {
         opacity: 0 !important;
         width: 0 !important;
@@ -302,6 +329,8 @@ if "saved_weeks" not in st.session_state:
   st.session_state.saved_weeks = []
 if "carryover_notice" not in st.session_state:
   st.session_state.carryover_notice = ""
+if "profile_view" not in st.session_state:
+  st.session_state.profile_view = "Info"
 
 
 def compute_weekly_vector(cat_vectors_dict):
@@ -549,6 +578,209 @@ def hud_week_details(week_record):
   st.success(f"Week Total: ₱{week_record['total']:,.2f}")
 
 
+@st.dialog("Info")
+def hud_user_profile():
+  btn_col1, btn_col2, btn_col3 = st.columns(3)
+  with btn_col1:
+    if st.button("Info", key="btn_profile_info", use_container_width=True):
+      st.session_state.profile_view = "Info"
+  with btn_col2:
+    if st.button(
+        "Settings", key="btn_profile_settings", use_container_width=True
+    ):
+      st.session_state.profile_view = "Settings"
+  with btn_col3:
+    if st.button("About", key="btn_profile_about", use_container_width=True):
+      st.session_state.profile_view = "About"
+
+  st.divider()
+
+  if st.session_state.profile_view == "Info":
+    st.write(f"**Name:** {st.session_state.user_name}")
+    st.write(f"**Username:** @{st.session_state.auth_username}")
+    st.write(f"**Monthly Budget:** ₱{st.session_state.monthly_budget:,.2f}")
+    st.write(
+        "**Weekly Budget:**"
+        f" ₱{st.session_state.weekly_budget:,.2f}"
+        if st.session_state.weekly_budget_set
+        else "**Weekly Budget:** Not Set"
+    )
+    st.write(
+        f"**Active Week:** Week {st.session_state.week_counter}"
+        f" (Starts {st.session_state.week_start_date.strftime('%b %d, %Y')})"
+    )
+    st.write("")
+    if st.button("Edit Profile Details", use_container_width=True):
+      st.session_state.page = "profile"
+      st.rerun()
+
+  elif st.session_state.profile_view == "Settings":
+    st.write("**Change Username**")
+    new_username = st.text_input(
+        "New Username",
+        value=st.session_state.auth_username,
+        key="settings_new_user",
+    ).strip()
+    if st.button("Update Username", key="btn_update_user"):
+      if not new_username:
+        st.warning("Username cannot be empty.")
+      elif new_username == st.session_state.auth_username:
+        st.info("That is already your username.")
+      else:
+        existing = (
+            supabase.table("users")
+            .select("username")
+            .eq("username", new_username)
+            .execute()
+        )
+        exact_existing = [
+            row
+            for row in (existing.data or [])
+            if row.get("username") == new_username
+        ]
+        if exact_existing:
+          st.error("Username already taken.")
+        else:
+          supabase.table("users").update({"username": new_username}).eq(
+              "username", st.session_state.auth_username
+          ).execute()
+          st.session_state.auth_username = new_username
+          st.success("Username updated.")
+          st.rerun()
+
+    st.divider()
+
+    st.write("**Change Password**")
+    curr_pass = st.text_input(
+        "Current Password", type="password", key="settings_curr_pass"
+    )
+    new_pass = st.text_input(
+        "New Password", type="password", key="settings_new_pass"
+    )
+    conf_pass = st.text_input(
+        "Confirm New Password", type="password", key="settings_conf_pass"
+    )
+    if st.button("Update Password", key="btn_update_pass"):
+      if not curr_pass or not new_pass or not conf_pass:
+        st.warning("Fill out all password fields.")
+      elif len(new_pass) < 4:
+        st.warning("New password must be at least 4 characters.")
+      elif new_pass != conf_pass:
+        st.error("New passwords do not match.")
+      else:
+        res = (
+            supabase.table("users")
+            .select("password_hash")
+            .eq("username", st.session_state.auth_username)
+            .execute()
+        )
+        if not res.data or res.data[0]["password_hash"] != hash_password(
+            curr_pass
+        ):
+          st.error("Current password is incorrect.")
+        else:
+          supabase.table("users").update(
+              {"password_hash": hash_password(new_pass)}
+          ).eq("username", st.session_state.auth_username).execute()
+          st.success("Password updated.")
+
+    st.divider()
+
+    if st.button("Log Out", key="btn_settings_logout", use_container_width=True):
+      for k in list(st.session_state.keys()):
+        del st.session_state[k]
+      st.rerun()
+
+  elif st.session_state.profile_view == "About":
+    st.write("**Expense Tracker**")
+    st.write("Version 1.7")
+    st.write("")
+    st.write("**Credits:**")
+
+    members = [
+        ("Adan, Cecilia", ""),
+        ("Tañoco, Avril", ""),
+        ("Salazar, Nash", ""),
+        ("Reyes, Juanis", ""),
+        (
+            "Taperla, Kurt Aron",
+            "https://ph.linkedin.com/in/kurt-aron-taperla-3b3744452",
+        ),
+        ("Rivera, Shan Allen", "https://www.linkedin.com/in/shanallenrivera/"),
+    ]
+
+    linkedin_svg = """<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="#0a66c2"><path d="M19 3a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h14m-.5 15.5v-5.3a3.26 3.26 0 0 0-3.26-3.26c-.85 0-1.84.52-2.28 1.3v-1.11h-2.79v8.37h2.79v-4.93c0-.77.62-1.4 1.39-1.4a1.4 1.4 0 0 1 1.4 1.4v4.93h2.75M6.88 8.56a1.68 1.68 0 0 0 1.68-1.68c0-.93-.75-1.69-1.68-1.69a1.69 1.69 0 0 0-1.69 1.69c0 .93.76 1.68 1.69 1.68m1.39 9.94v-8.37H5.5v8.37h2.77z"/></svg>"""
+
+    cards_html = ""
+    for name, url in members:
+      if url:
+        btn_html = f"""
+          <a href="{url}" target="_blank" style="
+              display: inline-flex;
+              align-items: center;
+              justify-content: center;
+              background: rgba(255, 255, 255, 0.08);
+              border: 1px solid rgba(255, 255, 255, 0.15);
+              border-radius: 6px;
+              padding: 4px 6px;
+              text-decoration: none;
+              flex-shrink: 0;
+          " title="View LinkedIn">
+              {linkedin_svg}
+          </a>
+        """
+      else:
+        btn_html = f"""
+          <span style="
+              display: inline-flex;
+              align-items: center;
+              justify-content: center;
+              background: rgba(255, 255, 255, 0.03);
+              border: 1px solid rgba(255, 255, 255, 0.08);
+              border-radius: 6px;
+              padding: 4px 6px;
+              opacity: 0.35;
+              flex-shrink: 0;
+          " title="No LinkedIn link added yet">
+              {linkedin_svg}
+          </span>
+        """
+
+      cards_html += f"""
+        <div style="
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 6px;
+            background: rgba(255, 255, 255, 0.04);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            border-radius: 8px;
+            padding: 8px 10px;
+        ">
+            <span style="font-size: 0.88rem;">{name}</span>
+            {btn_html}
+        </div>
+      """
+
+    st.markdown(
+        f"""
+        <div style="
+            display: grid;
+            grid-template-columns: repeat(2, 1fr);
+            gap: 8px;
+            margin-top: 4px;
+            margin-bottom: 10px;
+        ">
+            {cards_html}
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
+
+    st.write("**Submitted to:**")
+    st.write("Lauren Gillianne Closas")
+
+
 # ==========================================
 # PAGE 0: LOGIN / SIGN UP
 # ==========================================
@@ -705,21 +937,23 @@ elif st.session_state.page == "profile":
 elif st.session_state.page == "tracker":
   with st.sidebar:
     st.markdown(
-        f'<div style="font-size: 2.2rem; font-weight: 800; line-height: 1.15;'
-        f' margin-bottom: 4px; color: #f0f2f6;">{st.session_state.user_name}\'s'
-        f' Tracker</div>',
+        '<div class="profile-btn-marker" style="display: none;"></div>',
         unsafe_allow_html=True,
     )
+    if st.button(
+        st.session_state.user_name,
+        key="btn_sidebar_profile",
+        use_container_width=True,
+    ):
+      st.session_state.profile_view = "Info"
+      hud_user_profile()
+
     st.markdown(
         '<div style="font-size: 1.05rem; font-weight: 700; color: #21c354;'
-        ' margin-bottom: 6px; letter-spacing: 0.5px;">E.T • Expense Record</div>',
+        ' margin-top: 8px; margin-bottom: 4px; letter-spacing: 0.5px;">E.T • Expense Record</div>',
         unsafe_allow_html=True,
     )
     st.caption(f"Account: @{st.session_state.auth_username}")
-    if st.button("Log Out", key="btn_logout"):
-      for k in list(st.session_state.keys()):
-        del st.session_state[k]
-      st.rerun()
 
     st.divider()
 
