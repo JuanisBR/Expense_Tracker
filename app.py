@@ -923,16 +923,16 @@ elif st.session_state.page == "tracker":
   act_col1, act_col2, act_col3 = st.columns(3)
   with act_col1:
     if st.button(
-        "➕ Add Expense",
+        "Add Expense",
         use_container_width=True,
         disabled=(not has_weekly_budget or remaining_monthly_now <= 0),
     ):
       hud_add_expense()
   with act_col2:
-    if st.button("💰 Set Budget Per Week", use_container_width=True):
+    if st.button("Set Budget Per Week", use_container_width=True):
       hud_set_budget()
   with act_col3:
-    if st.button("✅ Finish Week", use_container_width=True):
+    if st.button("Finish Week", use_container_width=True):
       date_str = (
           f"{start_date.strftime('%b %d')} - {end_date.strftime('%b %d, %Y')}"
       )
