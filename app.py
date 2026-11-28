@@ -102,7 +102,7 @@ def vector_norm(vec):
 
 
 # --- PAGE CONFIG & STYLING ---
-st.set_page_config(page_title="Expense Tracker", layout="centered")
+st.set_page_config(page_title="E.T - Expense Tracker", layout="centered")
 
 st.markdown(
     """
@@ -553,7 +553,15 @@ def hud_week_details(week_record):
 # PAGE 0: LOGIN / SIGN UP
 # ==========================================
 if not st.session_state.logged_in:
-  st.title("Expense Tracker")
+  st.markdown(
+      """
+      <div style="margin-bottom: 6px;">
+          <span style="font-size: 2.6rem; font-weight: 900; color: #21c354; letter-spacing: 2px;">E.T</span>
+          <span style="font-size: 1.3rem; font-weight: 600; color: #9aa4b2; margin-left: 8px;">Expense Tracker</span>
+      </div>
+      """,
+      unsafe_allow_html=True,
+  )
   st.write("Log in or create an account to save your records across sessions.")
 
   tab_login, tab_signup = st.tabs(["Log In", "Sign Up"])
@@ -643,6 +651,10 @@ if not st.session_state.logged_in:
 # PAGE 1: PROFILE CREATION
 # ==========================================
 elif st.session_state.page == "profile":
+  st.markdown(
+      '<div style="font-size: 0.9rem; font-weight: 800; color: #21c354; letter-spacing: 1.5px;">E.T • EXPENSE TRACKER</div>',
+      unsafe_allow_html=True,
+  )
   st.title("Create Your Profile")
   st.write(
       f"Signed in as **{st.session_state.auth_username}**. Set up your details"
@@ -699,8 +711,8 @@ elif st.session_state.page == "tracker":
         unsafe_allow_html=True,
     )
     st.markdown(
-        '<div style="font-size: 1.15rem; font-weight: 600; color: #9aa4b2;'
-        ' margin-bottom: 8px;">Expense Record</div>',
+        '<div style="font-size: 1.05rem; font-weight: 700; color: #21c354;'
+        ' margin-bottom: 6px; letter-spacing: 0.5px;">E.T • Expense Record</div>',
         unsafe_allow_html=True,
     )
     st.caption(f"Account: @{st.session_state.auth_username}")
@@ -736,7 +748,34 @@ elif st.session_state.page == "tracker":
         w_col, w_del_col = st.columns([4, 1])
         with w_col:
           st.write(f"**Week {rec['week_num']}** - {rec['date_range']}")
-          st.caption(f"Total: ₱{rec['total']:,.2f} | Vector: {rec['vector']}")
+          v = rec["vector"]
+          st.markdown(
+              f"""
+              <div style="font-size: 0.84rem; color: #9aa4b2; margin-bottom: 6px;">
+                  <div>Total: <strong style="color: #f0f2f6;">₱{rec['total']:,.2f}</strong></div>
+                  <div style="
+                      display: grid;
+                      grid-template-columns: repeat(4, 1fr);
+                      text-align: center;
+                      background: rgba(255, 255, 255, 0.04);
+                      border: 1px solid rgba(255, 255, 255, 0.1);
+                      border-radius: 6px;
+                      padding: 4px 2px;
+                      margin-top: 4px;
+                  ">
+                      <div style="font-weight: 700; color: #21c354;">F</div>
+                      <div style="font-weight: 700; color: #21c354;">T</div>
+                      <div style="font-weight: 700; color: #21c354;">B</div>
+                      <div style="font-weight: 700; color: #21c354;">O</div>
+                      <div style="color: #f0f2f6;">{v[0]}</div>
+                      <div style="color: #f0f2f6;">{v[1]}</div>
+                      <div style="color: #f0f2f6;">{v[2]}</div>
+                      <div style="color: #f0f2f6;">{v[3]}</div>
+                  </div>
+              </div>
+              """,
+              unsafe_allow_html=True,
+          )
         with w_del_col:
           if st.button(
               "🗑️", key=f"saved_week_del_{w_idx}", help="Delete recorded week"
@@ -799,7 +838,16 @@ elif st.session_state.page == "tracker":
   top_left, top_right = st.columns([3, 1])
   with top_left:
     st.markdown(
-        f"<h3 style='margin-top: 12px; margin-bottom: 8px;'>Week {current_week_num}:"
+        """
+        <div style="display: flex; align-items: baseline; gap: 10px; margin-top: 6px; margin-bottom: 2px;">
+            <span style="font-size: 2rem; font-weight: 900; color: #21c354; letter-spacing: 2px;">E.T</span>
+            <span style="font-size: 0.95rem; font-weight: 600; color: #9aa4b2;">Expense Tracker</span>
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
+    st.markdown(
+        f"<h3 style='margin-top: 2px; margin-bottom: 8px;'>Week {current_week_num}:"
         f" {start_date.strftime('%b %d')} - {end_date.strftime('%b %d, %Y')}</h3>",
         unsafe_allow_html=True,
     )
@@ -814,6 +862,7 @@ elif st.session_state.page == "tracker":
             border-radius: 10px;
             padding: 10px 14px;
             margin-top: 4px;
+            margin-bottom: 14px;
             display: inline-block;
         ">
             <div style="font-size: 0.92rem; color: #f0f2f6; margin-bottom: 4px;">
