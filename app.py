@@ -219,11 +219,29 @@ st.markdown(
         display: none !important;
     }
 
+    /* --- DROPDOWN / POPOVER VISIBILITY IN BOTH LIGHT & DARK MODE --- */
+    div[data-baseweb="popover"],
+    div[data-baseweb="popover"] > div,
     div[data-baseweb="popover"] ul,
     div[data-baseweb="popover"] li,
-    div[role="listbox"] {
+    div[role="listbox"],
+    div[role="listbox"] > div,
+    ul[role="listbox"],
+    li[role="option"] {
         background-color: #1a2230 !important;
         color: #f0f2f6 !important;
+    }
+    div[data-baseweb="popover"] li *,
+    div[role="listbox"] *,
+    li[role="option"] * {
+        color: #f0f2f6 !important;
+        background-color: transparent !important;
+    }
+    div[data-baseweb="popover"] li:hover,
+    li[role="option"]:hover,
+    li[aria-selected="true"] {
+        background-color: rgba(33, 195, 84, 0.22) !important;
+        color: #ffffff !important;
     }
     div[data-testid="stNumberInput"] button {
         background-color: #253042 !important;
@@ -575,8 +593,6 @@ if "profile_view" not in st.session_state:
   st.session_state.profile_view = "Info"
 if "pending_delete_week_idx" not in st.session_state:
   st.session_state.pending_delete_week_idx = None
-if "confirm_logout" not in st.session_state:
-  st.session_state.confirm_logout = False
 
 
 def compute_weekly_vector(cat_vectors_dict):
@@ -869,7 +885,6 @@ def hud_user_profile():
         use_container_width=True,
     ):
       st.session_state.profile_view = "Info"
-      st.session_state.confirm_logout = False
   with btn_col2:
     if st.button(
         "Settings",
@@ -878,7 +893,6 @@ def hud_user_profile():
         use_container_width=True,
     ):
       st.session_state.profile_view = "Settings"
-      st.session_state.confirm_logout = False
   with btn_col3:
     if st.button(
         "About",
@@ -887,7 +901,6 @@ def hud_user_profile():
         use_container_width=True,
     ):
       st.session_state.profile_view = "About"
-      st.session_state.confirm_logout = False
 
   st.divider()
 
@@ -1011,22 +1024,10 @@ def hud_user_profile():
         '<div class="logout-btn-marker" style="display: none;"></div>',
         unsafe_allow_html=True,
     )
-    if not st.session_state.confirm_logout:
-      if st.button("Log Out", key="btn_settings_logout", use_container_width=True):
-        st.session_state.confirm_logout = True
-        st.rerun()
-    else:
-      st.warning("Are you sure you want to log out?")
-      c1, c2 = st.columns(2)
-      with c1:
-        if st.button("Yes, Log Out", key="btn_confirm_logout", use_container_width=True):
-          for k in list(st.session_state.keys()):
-            del st.session_state[k]
-          st.rerun()
-      with c2:
-        if st.button("Cancel", key="btn_cancel_logout", use_container_width=True):
-          st.session_state.confirm_logout = False
-          st.rerun()
+    if st.button("Log Out", key="btn_settings_logout", use_container_width=True):
+      for k in list(st.session_state.keys()):
+        del st.session_state[k]
+      st.rerun()
 
   elif st.session_state.profile_view == "About":
     st.write("**Expense Tracker**")
@@ -1309,7 +1310,6 @@ elif st.session_state.page == "tracker":
         use_container_width=True,
     ):
       st.session_state.profile_view = "Info"
-      st.session_state.confirm_logout = False
       hud_user_profile()
 
     st.markdown(
