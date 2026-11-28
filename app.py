@@ -692,7 +692,17 @@ elif st.session_state.page == "profile":
 # ==========================================
 elif st.session_state.page == "tracker":
   with st.sidebar:
-    st.title("Expense Record")
+    st.markdown(
+        f'<div style="font-size: 2.2rem; font-weight: 800; line-height: 1.15;'
+        f' margin-bottom: 4px; color: #f0f2f6;">{st.session_state.user_name}\'s'
+        f' Tracker</div>',
+        unsafe_allow_html=True,
+    )
+    st.markdown(
+        '<div style="font-size: 1.15rem; font-weight: 600; color: #9aa4b2;'
+        ' margin-bottom: 8px;">Expense Record</div>',
+        unsafe_allow_html=True,
+    )
     st.caption(f"Account: @{st.session_state.auth_username}")
     if st.button("Log Out", key="btn_logout"):
       for k in list(st.session_state.keys()):
@@ -788,15 +798,15 @@ elif st.session_state.page == "tracker":
 
   top_left, top_right = st.columns([3, 1])
   with top_left:
-    st.title(f"{st.session_state.user_name}'s Tracker")
+    st.markdown(
+        f"<h3 style='margin-top: 12px;'>Week {current_week_num}:"
+        f" {start_date.strftime('%b %d')} - {end_date.strftime('%b %d, %Y')}</h3>",
+        unsafe_allow_html=True,
+    )
     weekly_label = (
         f"₱{total_weekly_budget:,.2f}" if has_weekly_budget else "Not Set"
     )
-    st.caption(
-        f"Week {current_week_num}: {start_date.strftime('%b %d')} -"
-        f" {end_date.strftime('%b %d, %Y')}  |  Weekly Budget:"
-        f" {weekly_label}"
-    )
+    st.caption(f"Weekly Budget: {weekly_label}")
     st.caption(
         f"Monthly Cap: ₱{total_monthly_budget:,.2f}  |  Left This Month:"
         f" ₱{remaining_monthly_now:,.2f}"
@@ -1152,7 +1162,7 @@ elif st.session_state.page == "tracker":
         overall_pct = round(
             (
                 (category_dot_product_total(month_b_vec) - total_spent_a)
-                - decimal_result
+                * decimal_result
             ),
             2,
         )
