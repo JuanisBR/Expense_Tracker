@@ -1330,13 +1330,15 @@ elif st.session_state.page == "tracker":
       if st.button("Show Formula", key="formula_op1"):
         hud_show_formula(1)
 
-    st.caption(
-        "This feature allows users to monitor and review their overall"
-        " expenses. It provides a summary of recorded expenses, making it"
-        " easier to track spending, view expense totals, and understand the"
-        " distribution of expenses through a visual breakdown. This section"
-        " also uses **Dot Product** to calculate the total expenses by"
-        " category and weekly total."
+    st.markdown(
+        '<p style="text-align: justify; color: #9aa4b2; font-size: 0.92rem;'
+        ' margin-top: 2px; margin-bottom: 12px;">This feature allows users to'
+        " monitor and review their overall expenses. It provides a summary of"
+        " recorded expenses, making it easier to track spending, view expense"
+        " totals, and understand the distribution of expenses through a visual"
+        " breakdown. This section also uses <strong>Dot Product</strong> to"
+        " calculate the total expenses by category and weekly total.</p>",
+        unsafe_allow_html=True,
     )
 
     for idx, m_data in enumerate(months_list):
@@ -1382,12 +1384,15 @@ elif st.session_state.page == "tracker":
       if st.button("Show Formula", key="formula_op2"):
         hud_show_formula(2)
 
-    st.caption(
-        "This feature calculates the overall monthly expenses by combining the"
-        " four weekly expense **vectors** using **vector addition**. It"
+    st.markdown(
+        '<p style="text-align: justify; color: #9aa4b2; font-size: 0.92rem;'
+        ' margin-top: 2px; margin-bottom: 12px;">This feature calculates the'
+        " overall monthly expenses by combining the four weekly expense"
+        " <strong>vectors</strong> using <strong>vector addition</strong>. It"
         " provides the total amount spent across all four categories: Food,"
         " Transportation, Bills, and Others, giving users a clear summary of"
-        " their monthly spending."
+        " their monthly spending.</p>",
+        unsafe_allow_html=True,
     )
 
     month_names = [f"Month {m['month_num']}" for m in months_list]
@@ -1423,14 +1428,17 @@ elif st.session_state.page == "tracker":
       if st.button("Show Formula", key="formula_op3"):
         hud_show_formula(3)
 
-    st.caption(
-        "This feature compares monthly expenses in four categories: Food,"
-        " Transportation, Bills, and Others. It uses **vector subtraction** to"
-        " calculate spending differences, **scalar multiplication** to"
-        " determine percentage changes, and the **Euclidean vector norm** to"
-        " measure the actual peso shift. This helps users monitor their"
-        " spending habits and identify increases or decreases in monthly"
-        " expenses."
+    st.markdown(
+        '<p style="text-align: justify; color: #9aa4b2; font-size: 0.92rem;'
+        ' margin-top: 2px; margin-bottom: 12px;">This feature compares monthly'
+        " expenses in four categories: Food, Transportation, Bills, and"
+        " Others. It uses <strong>vector subtraction</strong> to calculate"
+        " spending differences, <strong>scalar multiplication</strong> to"
+        " determine percentage changes, and the <strong>Euclidean vector"
+        " norm</strong> to measure the actual peso shift. This helps users"
+        " monitor their spending habits and identify increases or decreases in"
+        " monthly expenses.</p>",
+        unsafe_allow_html=True,
     )
 
     input_source = st.radio(
