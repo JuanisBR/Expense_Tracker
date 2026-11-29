@@ -29,7 +29,7 @@ def verify_password(plain_password, stored_hash):
 
 def serialize_tracker_data():
   saved_weeks_serializable = []
-  for w in st.session_state.saved_weeks:
+  for w in st.session_state.saved_weeks or []:
     w_copy = dict(w)
     if isinstance(w_copy.get("start_date"), datetime.date):
       w_copy["start_date"] = w_copy["start_date"].isoformat()
@@ -49,25 +49,31 @@ def serialize_tracker_data():
 
 
 def load_tracker_data(data):
-  st.session_state.user_name = data.get("user_name", "")
-  st.session_state.monthly_budget = float(data.get("monthly_budget", 20000.0))
-  st.session_state.weekly_budget = float(data.get("weekly_budget", 0.0))
+  data = data or {}
+  st.session_state.user_name = data.get("user_name") or ""
+  st.session_state.monthly_budget = float(data.get("monthly_budget") or 20000.0)
+  st.session_state.weekly_budget = float(data.get("weekly_budget") or 0.0)
   st.session_state.weekly_budget_set = bool(
-      data.get("weekly_budget_set", False)
+      data.get("weekly_budget_set") or False
   )
-  start_str = data.get("week_start_date", "2026-11-23")
+  start_str = data.get("week_start_date") or "2026-11-23"
   st.session_state.week_start_date = datetime.date.fromisoformat(start_str)
-  st.session_state.week_counter = int(data.get("week_counter", 1))
-  st.session_state.active_cat_vectors = data.get(
-      "active_cat_vectors", {c: [] for c in CATEGORIES}
-  )
-  st.session_state.active_entries = data.get("active_entries", [])
+  st.session_state.week_counter = int(data.get("week_counter") or 1)
+
+  raw_vecs = data.get("active_cat_vectors") or {}
+  st.session_state.active_cat_vectors = {
+      c: list(raw_vecs.get(c) or []) for c in CATEGORIES
+  }
+  st.session_state.active_entries = list(data.get("active_entries") or [])
 
   loaded_weeks = []
-  for w in data.get("saved_weeks", []):
-    w_copy = dict(w)
+  for w in data.get("saved_weeks") or []:
+    w_copy = dict(w or {})
     if isinstance(w_copy.get("start_date"), str):
       w_copy["start_date"] = datetime.date.fromisoformat(w_copy["start_date"])
+    w_copy["vector"] = list(w_copy.get("vector") or [0.0, 0.0, 0.0, 0.0])
+    w_copy["entries"] = list(w_copy.get("entries") or [])
+    w_copy["total"] = float(w_copy.get("total") or 0.0)
     loaded_weeks.append(w_copy)
   st.session_state.saved_weeks = loaded_weeks
 
@@ -136,6 +142,10 @@ st.markdown(
         color: #f0f2f6 !important;
         border-color: rgba(255, 255, 255, 0.18) !important;
     }
+    /* --- HIDE DEFAULT PASSWORD EYE BUTTON --- */
+    div[data-testid="stTextInput"] button {
+        display: none !important;
+    }
     div[data-baseweb="popover"] ul,
     div[data-baseweb="popover"] li,
     div[role="listbox"] {
@@ -181,7 +191,7 @@ st.markdown(
         border-color: rgba(255, 255, 255, 0.08) !important;
     }
 
-    /* --- PRIMARY GREEN BUTTONS (Login, Signup, Save, Main Actions) --- */
+    /* --- PRIMARY GREEN BUTTONS (Login, Signup, Save) --- */
     div.stButton > button[kind="primary"] {
         background: linear-gradient(135deg, #21c354, #158c3a) !important;
         color: #ffffff !important;
@@ -202,21 +212,28 @@ st.markdown(
         box-shadow: none !important;
     }
 
-    /* --- MAIN TRACKER ACTION BAR (Set Budget & Finish Week) --- */
-    div:has(.main-action-marker) + div[data-testid="stHorizontalBlock"] div.stButton > button:not([kind="primary"]) {
-        background: rgba(33, 195, 84, 0.12) !important;
-        color: #5ee687 !important;
-        border: 1.5px solid rgba(33, 195, 84, 0.45) !important;
-        border-radius: 999px !important;
-        padding: 0.54rem 0.9rem !important;
-        font-weight: 700 !important;
+    /* --- MAIN TRACKER ACTION BAR (All 3 Buttons Matched) --- */
+    div:has(.main-action-marker) + div[data-testid="stHorizontalBlock"] div.stButton > button,
+    div:has(.main-action-marker) + div[data-testid="stHorizontalBlock"] div.stButton > button[kind="primary"],
+    div:has(.main-action-marker) + div[data-testid="stHorizontalBlock"] div.stButton > button:disabled {
+        background: #232d3f !important;
+        color: #e6edf7 !important;
+        border: 1px solid rgba(255, 255, 255, 0.16) !important;
+        border-radius: 10px !important;
+        padding: 0.48rem 0.85rem !important;
+        font-weight: 600 !important;
+        box-shadow: none !important;
+        transform: none !important;
     }
-    div:has(.main-action-marker) + div[data-testid="stHorizontalBlock"] div.stButton > button:not([kind="primary"]):hover:not(:disabled) {
-        background: rgba(33, 195, 84, 0.22) !important;
-        border-color: #21c354 !important;
+    div:has(.main-action-marker) + div[data-testid="stHorizontalBlock"] div.stButton > button:hover:not(:disabled) {
+        background: #2e3b52 !important;
+        border-color: rgba(255, 255, 255, 0.32) !important;
         color: #ffffff !important;
-        transform: scale(1.03) !important;
-        box-shadow: 0 4px 14px rgba(33, 195, 84, 0.25) !important;
+        transform: translateY(-1px) !important;
+        box-shadow: 0 4px 12px rgba(0, 0, 0, 0.35) !important;
+    }
+    div:has(.main-action-marker) + div[data-testid="stHorizontalBlock"] div.stButton > button:disabled {
+        opacity: 0.45 !important;
     }
 
     /* --- WEEK BREAKDOWN CARDS IN VIEW TOTAL EXPENSE --- */
@@ -451,7 +468,8 @@ if "profile_view" not in st.session_state:
 
 def compute_weekly_vector(cat_vectors_dict):
   return [
-      category_dot_product_total(cat_vectors_dict[cat]) for cat in CATEGORIES
+      category_dot_product_total(cat_vectors_dict.get(cat) or [])
+      for cat in CATEGORIES
   ]
 
 
@@ -468,11 +486,12 @@ def delete_saved_week(week_idx):
   for i, w in enumerate(st.session_state.saved_weeks, start=1):
     w["week_num"] = i
 
-  if st.session_state.week_counter > 1:
-    st.session_state.week_counter -= 1
-    st.session_state.week_start_date = (
-        st.session_state.week_start_date - datetime.timedelta(days=7)
-    )
+  st.session_state.week_counter = len(st.session_state.saved_weeks) + 1
+  if st.session_state.saved_weeks:
+    last_start = st.session_state.saved_weeks[-1]["start_date"]
+    if isinstance(last_start, str):
+      last_start = datetime.date.fromisoformat(last_start)
+    st.session_state.week_start_date = last_start + datetime.timedelta(days=7)
 
   st.session_state.carryover_notice = (
       "Deleted a recorded week and updated your monthly spent total."
@@ -672,7 +691,7 @@ def hud_set_budget():
 def hud_week_details(week_record):
   st.subheader(f"Week {week_record['week_num']} ({week_record['date_range']})")
   start_d = week_record["start_date"]
-  entries = week_record["entries"]
+  entries = week_record["entries"] or []
 
   for idx in range(7):
     d = start_d + datetime.timedelta(days=idx)
@@ -786,14 +805,20 @@ def hud_user_profile():
     st.divider()
 
     st.write("**Change Password**")
+    show_settings_pass = st.checkbox(
+        "Show password", key="chk_show_settings_pass"
+    )
+    settings_pass_type = "default" if show_settings_pass else "password"
     curr_pass = st.text_input(
-        "Current Password", type="password", key="settings_curr_pass"
+        "Current Password", type=settings_pass_type, key="settings_curr_pass"
     )
     new_pass = st.text_input(
-        "New Password", type="password", key="settings_new_pass"
+        "New Password", type=settings_pass_type, key="settings_new_pass"
     )
     conf_pass = st.text_input(
-        "Confirm New Password", type="password", key="settings_conf_pass"
+        "Confirm New Password",
+        type=settings_pass_type,
+        key="settings_conf_pass",
     )
     if st.button("Update Password", key="btn_update_pass"):
       if not curr_pass or not new_pass or not conf_pass:
@@ -939,7 +964,12 @@ if not st.session_state.logged_in:
 
   with tab_login:
     login_user = st.text_input("Username", key="login_user").strip()
-    login_pass = st.text_input("Password", type="password", key="login_pass")
+    show_login_pass = st.checkbox("Show password", key="chk_show_login_pass")
+    login_pass = st.text_input(
+        "Password",
+        type="default" if show_login_pass else "password",
+        key="login_pass",
+    )
 
     if st.button("Log In", key="btn_login", type="primary"):
       if not login_user or not login_pass:
@@ -978,11 +1008,13 @@ if not st.session_state.logged_in:
 
   with tab_signup:
     new_user = st.text_input("Choose a Username", key="signup_user").strip()
+    show_signup_pass = st.checkbox("Show password", key="chk_show_signup_pass")
+    signup_pass_type = "default" if show_signup_pass else "password"
     new_pass = st.text_input(
-        "Choose a Password", type="password", key="signup_pass"
+        "Choose a Password", type=signup_pass_type, key="signup_pass"
     )
     confirm_pass = st.text_input(
-        "Confirm Password", type="password", key="signup_confirm"
+        "Confirm Password", type=signup_pass_type, key="signup_confirm"
     )
 
     if st.button("Create Account", key="btn_signup", type="primary"):
@@ -1133,7 +1165,7 @@ elif st.session_state.page == "tracker":
         w_col, w_del_col = st.columns([4, 1])
         with w_col:
           st.write(f"**Week {rec['week_num']}** - {rec['date_range']}")
-          v = rec["vector"]
+          v = rec.get("vector") or [0, 0, 0, 0]
           st.markdown(
               f"""
               <div style="font-size: 0.84rem; color: #9aa4b2; margin-bottom: 6px;">
@@ -1313,7 +1345,6 @@ elif st.session_state.page == "tracker":
   with act_col1:
     if st.button(
         "+ Add Expense",
-        type="primary",
         use_container_width=True,
         disabled=(not has_weekly_budget or remaining_monthly_now <= 0),
     ):
@@ -1384,7 +1415,7 @@ elif st.session_state.page == "tracker":
   st.subheader(f"Week {current_week_num} Category Vectors")
   v_cols = st.columns(4)
   for i, cat in enumerate(CATEGORIES):
-    cat_vec = st.session_state.active_cat_vectors[cat]
+    cat_vec = st.session_state.active_cat_vectors.get(cat) or []
     cat_sum = current_week_vec[i]
     vec_str = str(cat_vec) if cat_vec else "[0]"
     with v_cols[i]:
@@ -1426,7 +1457,7 @@ elif st.session_state.page == "tracker":
 
   st.divider()
 
-  all_weeks = list(st.session_state.saved_weeks)
+  all_weeks = list(st.session_state.saved_weeks or [])
   all_weeks.append({
       "week_num": current_week_num,
       "date_range": (
@@ -1436,7 +1467,7 @@ elif st.session_state.page == "tracker":
       "start_date": start_date,
       "vector": current_week_vec,
       "total": total_weekly_spent,
-      "entries": list(st.session_state.active_entries),
+      "entries": list(st.session_state.active_entries or []),
   })
 
   months_list = []
@@ -1444,7 +1475,7 @@ elif st.session_state.page == "tracker":
     chunk = all_weeks[m_idx : m_idx + 4]
     m_vec = [0.0, 0.0, 0.0, 0.0]
     for w in chunk:
-      m_vec = add_vectors(m_vec, w["vector"])
+      m_vec = add_vectors(m_vec, w.get("vector") or [0.0, 0.0, 0.0, 0.0])
     m_total = category_dot_product_total(m_vec)
     months_list.append({
         "month_num": (m_idx // 4) + 1,
@@ -1597,9 +1628,9 @@ elif st.session_state.page == "tracker":
           "Month B (New) is Compared Against Month A (Old).\n\n"
           "Where if the result is:\n"
           "Positive -> Month B spent more than Month A\n"
-          "-- Month B spent more\n\n"
+          ", Month B spent more\n\n"
           "Negative -> Month B spent less than Month A\n"
-          "-- Month A spent more\n\n"
+          ", Month A spent more\n\n"
           "Zero -> Both Month spent the same"
       )
       m_labels = [
