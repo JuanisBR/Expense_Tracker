@@ -2,6 +2,7 @@ import datetime
 import hashlib
 import hmac
 import math
+import uuid
 import streamlit as st
 from supabase import create_client
 
@@ -27,6 +28,10 @@ def verify_password(plain_password, stored_hash):
   return hmac.compare_digest(hash_password(plain_password), str(stored_hash))
 
 
+def round_money(val):
+  return round(float(val or 0.0), 2)
+
+
 def serialize_tracker_data():
   saved_weeks_serializable = []
   for w in st.session_state.saved_weeks or []:
@@ -37,8 +42,8 @@ def serialize_tracker_data():
 
   return {
       "user_name": st.session_state.user_name,
-      "monthly_budget": st.session_state.monthly_budget,
-      "weekly_budget": st.session_state.weekly_budget,
+      "monthly_budget": round_money(st.session_state.monthly_budget),
+      "weekly_budget": round_money(st.session_state.weekly_budget),
       "weekly_budget_set": st.session_state.weekly_budget_set,
       "week_start_date": st.session_state.week_start_date.isoformat(),
       "week_counter": st.session_state.week_counter,
@@ -51,39 +56,59 @@ def serialize_tracker_data():
 def load_tracker_data(data):
   data = data or {}
   st.session_state.user_name = data.get("user_name") or ""
-  st.session_state.monthly_budget = float(data.get("monthly_budget") or 20000.0)
-  st.session_state.weekly_budget = float(data.get("weekly_budget") or 0.0)
-  st.session_state.weekly_budget_set = bool(
-      data.get("weekly_budget_set") or False
+  raw_monthly = float(data.get("monthly_budget") or 20000.0)
+  st.session_state.monthly_budget = (
+      round_money(raw_monthly) if raw_monthly >= 0 else 20000.0
+  )
+  raw_weekly = float(data.get("weekly_budget") or 0.0)
+  st.session_state.weekly_budget = (
+      round_money(raw_weekly) if raw_weekly >= 0 else 0.0
+  )
+  st.session_state.weekly_budget_set = (
+      bool(data.get("weekly_budget_set") or False)
+      and st.session_state.weekly_budget > 0
   )
   start_str = data.get("week_start_date") or "2026-11-23"
   st.session_state.week_start_date = datetime.date.fromisoformat(start_str)
-  st.session_state.week_counter = int(data.get("week_counter") or 1)
+  st.session_state.week_counter = max(1, int(data.get("week_counter") or 1))
 
   raw_vecs = data.get("active_cat_vectors") or {}
   st.session_state.active_cat_vectors = {
-      c: list(raw_vecs.get(c) or []) for c in CATEGORIES
+      c: [round_money(x) for x in (raw_vecs.get(c) or [])] for c in CATEGORIES
   }
-  st.session_state.active_entries = list(data.get("active_entries") or [])
+
+  cleaned_entries = []
+  for e in data.get("active_entries") or []:
+    e_copy = dict(e or {})
+    if not e_copy.get("id"):
+      e_copy["id"] = str(uuid.uuid4())
+    e_copy["price"] = round_money(e_copy.get("price") or 0.0)
+    cleaned_entries.append(e_copy)
+  st.session_state.active_entries = cleaned_entries
 
   loaded_weeks = []
   for w in data.get("saved_weeks") or []:
     w_copy = dict(w or {})
     if isinstance(w_copy.get("start_date"), str):
       w_copy["start_date"] = datetime.date.fromisoformat(w_copy["start_date"])
-    w_copy["vector"] = list(w_copy.get("vector") or [0.0, 0.0, 0.0, 0.0])
+    w_copy["vector"] = [
+        round_money(x) for x in (w_copy.get("vector") or [0.0, 0.0, 0.0, 0.0])
+    ]
     w_copy["entries"] = list(w_copy.get("entries") or [])
-    w_copy["total"] = float(w_copy.get("total") or 0.0)
+    w_copy["total"] = round_money(w_copy.get("total") or 0.0)
     loaded_weeks.append(w_copy)
   st.session_state.saved_weeks = loaded_weeks
 
 
 def sync_to_db():
   if st.session_state.get("logged_in") and st.session_state.get("auth_username"):
-    payload = serialize_tracker_data()
-    supabase.table("users").update({"tracker_data": payload}).eq(
-        "username", st.session_state.auth_username
-    ).execute()
+    try:
+      payload = serialize_tracker_data()
+      supabase.table("users").update({"tracker_data": payload}).eq(
+          "username", st.session_state.auth_username
+      ).execute()
+    except Exception as e:
+      st.session_state.carryover_notice = f"Could not save to cloud right now: {e}"
 
 
 # --- BACKEND LINEAR ALGEBRA FUNCTIONS ---
@@ -95,23 +120,19 @@ def category_dot_product_total(cat_vector):
   if not cat_vector:
     return 0.0
   ones_vector = [1.0] * len(cat_vector)
-  return round(dot_product(cat_vector, ones_vector), 2)
+  return round_money(dot_product(cat_vector, ones_vector))
 
 
 def add_vectors(v1, v2):
-  return [round(a + b, 2) for a, b in zip(v1, v2)]
+  return [round_money(a + b) for a, b in zip(v1, v2)]
 
 
 def subtract_vectors(v1, v2):
-  return [round(a - b, 2) for a, b in zip(v1, v2)]
+  return [round_money(a - b) for a, b in zip(v1, v2)]
 
 
 def scalar_multiply(vec, scalar):
-  return [round(x * scalar, 2) for x in vec]
-
-
-def vector_norm(vec):
-  return round(math.sqrt(sum(x**2 for x in vec)), 2)
+  return [round_money(x * scalar) for x in vec]
 
 
 # --- PAGE CONFIG & STYLING ---
@@ -120,27 +141,51 @@ st.set_page_config(page_title="E.T - Expense Tracker", layout="centered")
 st.markdown(
     """
     <style>
+    /* =========================================================
+       DARK FITNESS THEME
+       bg #000000 | card #1c1c1e | card-2 #18181a | muted #8e8e93
+       green #30d158 | blue #0a84ff | purple #bf5af2 | pink #ff375f
+       ========================================================= */
     :root {
         color-scheme: dark !important;
     }
     .stApp, [data-testid="stAppViewContainer"], [data-testid="stHeader"] {
-        background: radial-gradient(circle at top right, #1b2838 0%, #0e1117 65%) !important;
-        color: #f0f2f6 !important;
+        background: #000000 !important;
+        color: #ffffff !important;
+    }
+    .block-container {
+        padding-top: 2.2rem !important;
+        max-width: 760px !important;
     }
     .stApp p, .stApp label, .stApp h1, .stApp h2, .stApp h3, .stApp span, .stApp div {
-        color: #f0f2f6;
+        color: #f5f5f7;
+    }
+    .stApp h1, .stApp h2, .stApp h3 {
+        font-weight: 800 !important;
+        letter-spacing: -0.3px;
+        color: #ffffff !important;
+    }
+    .stApp [data-testid="stCaptionContainer"],
+    .stApp [data-testid="stCaptionContainer"] p {
+        color: #8e8e93 !important;
+    }
+    .stApp hr {
+        border-color: rgba(255, 255, 255, 0.08) !important;
     }
     section[data-testid="stSidebar"] {
-        background-color: #11161f !important;
-        border-right: 1px solid rgba(255, 255, 255, 0.08);
+        background-color: #0a0a0b !important;
+        border-right: 1px solid rgba(255, 255, 255, 0.06);
     }
+
+    /* --- INPUTS --- */
     input, textarea, select,
     div[data-baseweb="input"] > div,
     div[data-baseweb="base-input"],
     div[data-baseweb="select"] > div {
-        background-color: #1a2230 !important;
-        color: #f0f2f6 !important;
-        border-color: rgba(255, 255, 255, 0.18) !important;
+        background-color: #1c1c1e !important;
+        color: #f5f5f7 !important;
+        border-color: rgba(255, 255, 255, 0.1) !important;
+        border-radius: 12px !important;
     }
     /* --- HIDE DEFAULT PASSWORD EYE BUTTON --- */
     div[data-testid="stTextInput"] button {
@@ -149,226 +194,434 @@ st.markdown(
     div[data-baseweb="popover"] ul,
     div[data-baseweb="popover"] li,
     div[role="listbox"] {
-        background-color: #1a2230 !important;
-        color: #f0f2f6 !important;
+        background-color: #1c1c1e !important;
+        color: #f5f5f7 !important;
     }
     div[data-testid="stNumberInput"] button {
-        background-color: #253042 !important;
-        color: #f0f2f6 !important;
+        background-color: #2c2c2e !important;
+        color: #f5f5f7 !important;
     }
-    div[role="dialog"] {
-        background-color: #131923 !important;
-        color: #f0f2f6 !important;
-        border: 1px solid rgba(255, 255, 255, 0.15) !important;
-    }
-    div[data-testid="stExpander"] {
-        background-color: rgba(255, 255, 255, 0.03) !important;
-        border: 1px solid rgba(255, 255, 255, 0.1) !important;
-        border-radius: 10px;
-        margin-bottom: 6px;
+    div[data-baseweb="select"] input {
+        opacity: 0 !important;
+        width: 0 !important;
+        position: absolute !important;
     }
 
-    /* --- DEFAULT / SUB-PAGE & DIALOG BUTTONS --- */
+    /* --- DIALOGS, EXPANDERS, ALERTS, TABS --- */
+    div[role="dialog"] {
+        background-color: #1c1c1e !important;
+        color: #f5f5f7 !important;
+        border: 1px solid rgba(255, 255, 255, 0.1) !important;
+        border-radius: 22px !important;
+    }
+    div[data-testid="stExpander"] {
+        background-color: #18181a !important;
+        border: 1px solid rgba(255, 255, 255, 0.08) !important;
+        border-radius: 16px;
+        margin-bottom: 6px;
+    }
+    div[data-testid="stAlert"] {
+        border-radius: 16px !important;
+        border: 1px solid rgba(255, 255, 255, 0.08) !important;
+    }
+    button[data-baseweb="tab"] {
+        color: #8e8e93 !important;
+        font-weight: 700 !important;
+    }
+    button[data-baseweb="tab"][aria-selected="true"] {
+        color: #30d158 !important;
+    }
+    div[data-baseweb="tab-highlight"] {
+        background-color: #30d158 !important;
+    }
+    div[data-baseweb="tab-border"] {
+        background-color: rgba(255, 255, 255, 0.08) !important;
+    }
+
+    /* --- BUTTON LABEL COLOR FIX (labels live inside <p>) --- */
+    .stApp div.stButton > button p,
+    .stApp div.stButton > button div {
+        color: inherit !important;
+    }
+
+    /* --- DEFAULT / SUB-PAGE & DIALOG BUTTONS (dark pill) --- */
     div.stButton > button {
-        background: #232d3f !important;
-        color: #e6edf7 !important;
-        border: 1px solid rgba(255, 255, 255, 0.16) !important;
-        border-radius: 10px !important;
-        padding: 0.48rem 0.85rem !important;
+        background: #1c1c1e !important;
+        color: #f5f5f7 !important;
+        border: 1px solid rgba(255, 255, 255, 0.1) !important;
+        border-radius: 999px !important;
+        padding: 0.5rem 1rem !important;
         font-weight: 600 !important;
         width: 100%;
         transition: all 0.18s ease !important;
     }
     div.stButton > button:hover:not(:disabled) {
-        background: #2e3b52 !important;
-        border-color: rgba(255, 255, 255, 0.32) !important;
+        background: #2c2c2e !important;
+        border-color: rgba(255, 255, 255, 0.28) !important;
         transform: translateY(-1px) !important;
-        box-shadow: 0 4px 12px rgba(0, 0, 0, 0.35) !important;
     }
     div.stButton > button:disabled {
-        background: rgba(255, 255, 255, 0.05) !important;
-        color: #6c7585 !important;
-        border-color: rgba(255, 255, 255, 0.08) !important;
+        background: #121214 !important;
+        color: #5a5a60 !important;
+        border-color: rgba(255, 255, 255, 0.05) !important;
     }
 
     /* --- PRIMARY GREEN BUTTONS (Login, Signup, Save) --- */
     div.stButton > button[kind="primary"] {
-        background: linear-gradient(135deg, #21c354, #158c3a) !important;
-        color: #ffffff !important;
+        background: linear-gradient(135deg, #30d158, #21c354) !important;
+        color: #000000 !important;
         border: none !important;
         border-radius: 999px !important;
-        padding: 0.56rem 1.05rem !important;
-        font-weight: 700 !important;
-        letter-spacing: 0.3px !important;
-        box-shadow: 0 4px 14px rgba(33, 195, 84, 0.28) !important;
+        padding: 0.58rem 1.1rem !important;
+        font-weight: 800 !important;
+        letter-spacing: 0.2px !important;
     }
     div.stButton > button[kind="primary"]:hover:not(:disabled) {
-        transform: scale(1.03) !important;
-        box-shadow: 0 6px 20px rgba(33, 195, 84, 0.45) !important;
+        transform: scale(1.02) !important;
+        box-shadow: 0 6px 20px rgba(48, 209, 88, 0.35) !important;
     }
     div.stButton > button[kind="primary"]:disabled {
-        background: rgba(33, 195, 84, 0.14) !important;
-        color: #7c8594 !important;
-        box-shadow: none !important;
+        background: rgba(48, 209, 88, 0.14) !important;
+        color: #6c7585 !important;
     }
 
-    /* --- MAIN TRACKER ACTION BAR (All 3 Buttons Matched) --- */
+    /* --- HEADER: CIRCULAR PROFILE BUTTON (top-right) --- */
+    div[data-testid="stElementContainer"]:has(.profile-btn-marker),
+    div.element-container:has(.profile-btn-marker) {
+        display: none !important;
+    }
+    div[data-testid="stHorizontalBlock"]:has(.profile-btn-marker) div.stButton {
+        display: flex !important;
+        justify-content: flex-end !important;
+    }
+    div[data-testid="stHorizontalBlock"]:has(.profile-btn-marker) div.stButton > button {
+        width: 48px !important;
+        height: 48px !important;
+        min-height: 48px !important;
+        padding: 0 !important;
+        border-radius: 50% !important;
+        background: linear-gradient(135deg, #bf5af2, #0a84ff) !important;
+        border: 1px solid rgba(255, 255, 255, 0.18) !important;
+        color: #ffffff !important;
+        font-size: 1.15rem !important;
+        font-weight: 800 !important;
+        box-shadow: none !important;
+    }
+    div[data-testid="stHorizontalBlock"]:has(.profile-btn-marker) div.stButton > button:hover:not(:disabled) {
+        filter: brightness(1.12) !important;
+        transform: scale(1.06) !important;
+    }
+    .app-kicker {
+        font-size: 0.78rem;
+        font-weight: 800;
+        letter-spacing: 1.6px;
+        color: #30d158 !important;
+        margin-bottom: 2px;
+    }
+    .app-title {
+        font-size: 3.1rem;
+        font-weight: 800;
+        letter-spacing: -1.2px;
+        line-height: 1.05;
+        color: #ffffff !important;
+    }
+
+    /* --- SIDEBAR PROFILE BUTTON (pill, above E.T • Expense Record) --- */
+    div[data-testid="stElementContainer"]:has(.sidebar-profile-marker),
+    div.element-container:has(.sidebar-profile-marker) {
+        display: none !important;
+    }
+    .st-key-btn_sidebar_profile button,
+    section[data-testid="stSidebar"] div[data-testid="stVerticalBlock"] > div:has(.sidebar-profile-marker) + div div.stButton > button,
+    .st-key-btn_sidebar_profile button:focus,
+    section[data-testid="stSidebar"] div[data-testid="stVerticalBlock"] > div:has(.sidebar-profile-marker) + div div.stButton > button:focus,
+    .st-key-btn_sidebar_profile button:focus-visible,
+    section[data-testid="stSidebar"] div[data-testid="stVerticalBlock"] > div:has(.sidebar-profile-marker) + div div.stButton > button:focus-visible,
+    .st-key-btn_sidebar_profile button:active,
+    section[data-testid="stSidebar"] div[data-testid="stVerticalBlock"] > div:has(.sidebar-profile-marker) + div div.stButton > button:active {
+        width: auto !important;
+        min-width: 120px !important;
+        height: 44px !important;
+        min-height: 44px !important;
+        padding: 0 22px !important;
+        border-radius: 999px !important;
+        background: linear-gradient(135deg, #bf5af2, #0a84ff) !important;
+        border: 1px solid rgba(255, 255, 255, 0.18) !important;
+        color: #ffffff !important;
+        font-weight: 800 !important;
+        box-shadow: none !important;
+        outline: none !important;
+    }
+    .st-key-btn_sidebar_profile button p,
+    .st-key-btn_sidebar_profile button div {
+        color: #ffffff !important;
+        font-weight: 800 !important;
+    }
+    .st-key-btn_sidebar_profile button:hover:not(:disabled),
+    section[data-testid="stSidebar"] div[data-testid="stVerticalBlock"] > div:has(.sidebar-profile-marker) + div div.stButton > button:hover:not(:disabled) {
+        background: linear-gradient(135deg, #bf5af2, #0a84ff) !important;
+        border: 1px solid rgba(255, 255, 255, 0.3) !important;
+        filter: brightness(1.12) !important;
+        transform: scale(1.03) !important;
+    }
+
+    /* --- OPERATION BOXES (each operation in its own card) --- */
+    div[data-testid="stElementContainer"]:has(.op-box-marker),
+    div.element-container:has(.op-box-marker) {
+        display: none !important;
+    }
+    div[data-testid="stVerticalBlockBorderWrapper"]:has(.op-box-marker):not(:has(div[data-testid="stVerticalBlockBorderWrapper"] .op-box-marker)) {
+        background: #1c1c1e !important;
+        border: 1px solid rgba(255, 255, 255, 0.07) !important;
+        border-radius: 28px !important;
+        padding: 14px 16px 10px 16px !important;
+        margin-bottom: 14px !important;
+    }
+
+    /* --- BUDGET RING CARD --- */
+    .ring-card {
+        background: #1c1c1e;
+        border: 1px solid rgba(255, 255, 255, 0.07);
+        border-radius: 28px;
+        padding: 20px 22px 18px 22px;
+        margin: 12px 0 14px 0;
+    }
+    .ring-head {
+        display: flex;
+        justify-content: space-between;
+        align-items: baseline;
+        flex-wrap: wrap;
+        gap: 4px 10px;
+        margin-bottom: 8px;
+    }
+    .ring-week {
+        font-size: 1.2rem;
+        font-weight: 800;
+        color: #ffffff !important;
+    }
+    .ring-dates {
+        font-size: 0.8rem;
+        font-weight: 600;
+        color: #8e8e93 !important;
+    }
+    .ring-body {
+        display: flex;
+        align-items: center;
+        gap: 22px;
+        padding: 6px 0 16px 0;
+    }
+    .ring-wrap {
+        flex: 0 0 auto;
+        display: flex;
+    }
+    .ring-main {
+        flex: 1 1 auto;
+        min-width: 0;
+    }
+    .ring-main-label {
+        font-size: 1.02rem;
+        font-weight: 500;
+        color: #f5f5f7 !important;
+    }
+    .ring-main-val {
+        font-size: 2rem;
+        font-weight: 800;
+        letter-spacing: -0.5px;
+        line-height: 1.15;
+        word-break: break-word;
+    }
+    .ring-main-sub {
+        font-size: 0.8rem;
+        color: #8e8e93 !important;
+        margin-top: 4px;
+    }
+    .ring-foot {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+        gap: 12px 16px;
+        border-top: 1px solid rgba(255, 255, 255, 0.07);
+        padding-top: 14px;
+    }
+    .stat-label {
+        font-size: 0.66rem;
+        font-weight: 700;
+        letter-spacing: 0.9px;
+        text-transform: uppercase;
+        color: #8e8e93 !important;
+        margin-bottom: 2px;
+    }
+    .stat-val {
+        font-size: 1.05rem;
+        font-weight: 800;
+        color: #ffffff !important;
+        word-break: break-word;
+    }
+
+    /* --- CATEGORY METRIC TILES --- */
+    .cat-card {
+        background: #1c1c1e;
+        border: 1px solid rgba(255, 255, 255, 0.07);
+        border-radius: 26px;
+        padding: 16px 16px 14px 16px;
+        margin-bottom: 10px;
+    }
+    .cat-card-title {
+        font-weight: 800;
+        font-size: 1.05rem;
+        color: #ffffff !important;
+    }
+    .cat-card-sub {
+        font-size: 0.82rem;
+        font-weight: 500;
+        color: #8e8e93 !important;
+        margin-top: 2px;
+    }
+    .cat-card-val {
+        font-size: 1.6rem;
+        font-weight: 800;
+        letter-spacing: -0.5px;
+        margin-top: 2px;
+    }
+    .cat-bars {
+        display: flex;
+        align-items: flex-end;
+        gap: 3px;
+        height: 38px;
+        margin-top: 10px;
+        border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+    }
+    .cat-bar {
+        width: 5px;
+        min-height: 4px;
+        border-radius: 3px 3px 0 0;
+        display: inline-block;
+    }
+    .cat-card-vec {
+        font-size: 0.72rem;
+        color: #8e8e93 !important;
+        word-break: break-word;
+        margin-top: 6px;
+    }
+
+    /* --- MAIN TRACKER ACTION BAR (pills) --- */
     div:has(.main-action-marker) + div[data-testid="stHorizontalBlock"] div.stButton > button,
-    div:has(.main-action-marker) + div[data-testid="stHorizontalBlock"] div.stButton > button[kind="primary"],
-    div:has(.main-action-marker) + div[data-testid="stHorizontalBlock"] div.stButton > button:disabled {
-        background: #232d3f !important;
-        color: #e6edf7 !important;
-        border: 1px solid rgba(255, 255, 255, 0.16) !important;
-        border-radius: 10px !important;
-        padding: 0.48rem 0.85rem !important;
-        font-weight: 600 !important;
+    div:has(.main-action-marker) + div[data-testid="stHorizontalBlock"] div.stButton > button[kind="primary"] {
+        background: #1c1c1e !important;
+        color: #f5f5f7 !important;
+        border: 1px solid rgba(255, 255, 255, 0.1) !important;
+        border-radius: 999px !important;
+        padding: 0.6rem 0.8rem !important;
+        font-weight: 700 !important;
         box-shadow: none !important;
         transform: none !important;
     }
+    div:has(.main-action-marker) + div[data-testid="stHorizontalBlock"] > div:first-child div.stButton > button:not(:disabled) {
+        background: linear-gradient(135deg, #30d158, #21c354) !important;
+        color: #000000 !important;
+        border: none !important;
+        font-weight: 800 !important;
+    }
     div:has(.main-action-marker) + div[data-testid="stHorizontalBlock"] div.stButton > button:hover:not(:disabled) {
-        background: #2e3b52 !important;
-        border-color: rgba(255, 255, 255, 0.32) !important;
+        background: #2c2c2e !important;
+        border-color: rgba(255, 255, 255, 0.3) !important;
         color: #ffffff !important;
         transform: translateY(-1px) !important;
-        box-shadow: 0 4px 12px rgba(0, 0, 0, 0.35) !important;
+    }
+    div:has(.main-action-marker) + div[data-testid="stHorizontalBlock"] > div:first-child div.stButton > button:hover:not(:disabled) {
+        background: linear-gradient(135deg, #3fe068, #2ad460) !important;
+        color: #000000 !important;
+        box-shadow: 0 6px 18px rgba(48, 209, 88, 0.35) !important;
     }
     div:has(.main-action-marker) + div[data-testid="stHorizontalBlock"] div.stButton > button:disabled {
-        opacity: 0.45 !important;
+        background: #121214 !important;
+        color: #5a5a60 !important;
+        opacity: 0.6 !important;
+    }
+
+    div:has(.main-action-marker) + div[data-testid="stHorizontalBlock"] > div:not(:first-child) div.stButton > button:not(:disabled),
+    div:has(.main-action-marker) + div[data-testid="stHorizontalBlock"] > div:not(:first-child) div.stButton > button:hover:not(:disabled) {
+        color: #30d158 !important;
+        font-weight: 800 !important;
     }
 
     /* --- WEEK BREAKDOWN CARDS IN VIEW TOTAL EXPENSE --- */
     div[data-testid="stHorizontalBlock"]:has(.week-box-marker) div.stButton > button {
-        background: rgba(255, 255, 255, 0.04) !important;
-        border: 1px solid rgba(255, 255, 255, 0.14) !important;
-        border-radius: 12px !important;
-        padding: 0.65rem 0.5rem !important;
-        font-weight: 600 !important;
-        line-height: 1.35 !important;
+        background: #1c1c1e !important;
+        border: 1px solid rgba(255, 255, 255, 0.08) !important;
+        border-radius: 18px !important;
+        padding: 0.75rem 0.5rem !important;
+        font-weight: 700 !important;
+        line-height: 1.4 !important;
     }
     div[data-testid="stHorizontalBlock"]:has(.week-box-marker) div.stButton > button:hover:not(:disabled) {
-        background: rgba(33, 195, 84, 0.12) !important;
-        border-color: #21c354 !important;
+        background: rgba(48, 209, 88, 0.12) !important;
+        border-color: #30d158 !important;
+    }
+
+    /* --- OPERATION DESCRIPTION CARD --- */
+    .op-desc {
+        text-align: justify;
+        color: #8e8e93 !important;
+        font-size: 0.88rem;
+        background: #18181a;
+        border: 1px solid rgba(255, 255, 255, 0.08);
+        border-radius: 16px;
+        padding: 12px 14px;
+        margin-top: 2px;
+        margin-bottom: 14px;
+    }
+    .op-desc strong {
+        color: #f5f5f7 !important;
     }
 
     /* --- SHOW FORMULA OUTLINED PILL BUTTON --- */
     div[data-testid="stHorizontalBlock"]:has(.op-header-marker) div.stButton > button {
-        background: transparent !important;
-        color: #21c354 !important;
-        border: 1px solid #21c354 !important;
+        background: #1c1c1e !important;
+        color: #30d158 !important;
+        border: 1px solid rgba(255, 255, 255, 0.08) !important;
         border-radius: 999px !important;
         font-size: 0.85rem !important;
         padding: 0.38rem 0.75rem !important;
     }
     div[data-testid="stHorizontalBlock"]:has(.op-header-marker) div.stButton > button:hover {
-        background: rgba(33, 195, 84, 0.15) !important;
+        background: rgba(48, 209, 88, 0.15) !important;
         color: #ffffff !important;
     }
 
     /* --- DIALOG TABS & DANGER LOGOUT BUTTON --- */
     div[role="dialog"] div[data-testid="stHorizontalBlock"] div.stButton > button {
         background: rgba(255, 255, 255, 0.05) !important;
-        border: 1px solid rgba(255, 255, 255, 0.14) !important;
-        border-radius: 8px !important;
+        border: 1px solid rgba(255, 255, 255, 0.12) !important;
+        border-radius: 999px !important;
         font-size: 0.9rem !important;
     }
     div[role="dialog"] div[data-testid="stHorizontalBlock"] div.stButton > button:hover {
-        background: rgba(33, 195, 84, 0.16) !important;
-        border-color: #21c354 !important;
+        background: rgba(48, 209, 88, 0.16) !important;
+        border-color: #30d158 !important;
     }
     div[role="dialog"] div:has(.logout-btn-marker) + div div.stButton > button {
-        background: rgba(255, 75, 75, 0.14) !important;
-        color: #ff7b7b !important;
-        border: 1px solid rgba(255, 75, 75, 0.45) !important;
-        border-radius: 8px !important;
+        background: rgba(255, 55, 95, 0.14) !important;
+        color: #ff6482 !important;
+        border: 1px solid rgba(255, 55, 95, 0.45) !important;
+        border-radius: 999px !important;
     }
     div[role="dialog"] div:has(.logout-btn-marker) + div div.stButton > button:hover {
-        background: #ff4b4b !important;
+        background: #ff375f !important;
         color: #ffffff !important;
-        border-color: #ff4b4b !important;
+        border-color: #ff375f !important;
     }
 
     /* --- SIDEBAR DELETE ICON BUTTONS --- */
     section[data-testid="stSidebar"] div[data-testid="stHorizontalBlock"] div.stButton > button {
-        background: rgba(255, 75, 75, 0.1) !important;
-        border: 1px solid rgba(255, 75, 75, 0.25) !important;
-        border-radius: 8px !important;
+        background: rgba(255, 55, 95, 0.1) !important;
+        border: 1px solid rgba(255, 55, 95, 0.25) !important;
+        border-radius: 12px !important;
         padding: 0.25rem 0.35rem !important;
         font-size: 0.85rem !important;
     }
     section[data-testid="stSidebar"] div[data-testid="stHorizontalBlock"] div.stButton > button:hover {
-        background: rgba(255, 75, 75, 0.25) !important;
-        border-color: #ff4b4b !important;
-    }
-
-    /* --- SIDEBAR PROFILE BUTTON WITH SILHOUETTE --- */
-    section[data-testid="stSidebar"] div[data-testid="stVerticalBlock"] > div:has(.profile-btn-marker) + div div.stButton > button {
-        background: rgba(255, 255, 255, 0.06) !important;
-        border: 1px solid rgba(255, 255, 255, 0.14) !important;
-        border-radius: 12px !important;
-        padding: 10px 14px 10px 48px !important;
-        min-height: 48px !important;
-        display: flex !important;
-        align-items: center !important;
-        justify-content: center !important;
-        text-align: center !important;
-        font-size: 1.05rem !important;
-        font-weight: 700 !important;
-        color: #f0f2f6 !important;
-        position: relative !important;
-        background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='%2321c354'%3E%3Cpath d='M12 12c2.76 0 5-2.24 5-5s-2.24-5-5-5-5 2.24-5 5 2.24 5 5 5zm0 2c-3.33 0-10 1.67-10 5v3h20v-3c0-3.33-6.67-5-10-5z'/%3E%3C/svg%3E") !important;
-        background-repeat: no-repeat !important;
-        background-position: 14px center !important;
-        background-size: 24px 24px !important;
-    }
-    section[data-testid="stSidebar"] div[data-testid="stVerticalBlock"] > div:has(.profile-btn-marker) + div div.stButton > button:hover {
-        background-color: rgba(33, 195, 84, 0.14) !important;
-        border-color: #21c354 !important;
-        box-shadow: 0 6px 16px rgba(33, 195, 84, 0.25) !important;
-    }
-
-    div[data-baseweb="select"] input {
-        opacity: 0 !important;
-        width: 0 !important;
-        position: absolute !important;
-    }
-    .cat-card {
-        background: rgba(255, 255, 255, 0.04);
-        border: 1px solid rgba(255, 255, 255, 0.1);
-        border-radius: 10px;
-        padding: 10px 12px;
-        margin-bottom: 4px;
-    }
-    .cat-card-title {
-        font-weight: 700;
-        font-size: 0.95rem;
-        margin-bottom: 2px;
-        color: #f0f2f6 !important;
-    }
-    .cat-card-val {
-        font-size: 1.15rem;
-        font-weight: 600;
-        color: #21c354 !important;
-    }
-    .cat-card-vec {
-        font-size: 0.78rem;
-        color: #9aa4b2 !important;
-        word-break: break-word;
-    }
-    div[data-testid="stHorizontalBlock"]:has(.battery-wrap) > div:last-child div[data-testid="stVerticalBlock"] {
-        display: flex !important;
-        flex-direction: column !important;
-        align-items: center !important;
-        justify-content: center !important;
-    }
-    div[data-testid="stHorizontalBlock"]:has(.battery-wrap) > div:last-child div.stButton {
-        width: 124px !important;
-        display: flex !important;
-        justify-content: center !important;
-    }
-    div[data-testid="stHorizontalBlock"]:has(.battery-wrap) > div:last-child div.stButton > button {
-        width: 124px !important;
-        border-radius: 999px !important;
-        font-size: 0.85rem !important;
+        background: rgba(255, 55, 95, 0.25) !important;
+        border-color: #ff375f !important;
     }
 
     /* --- MOBILE RESPONSIVE LAYOUT --- */
@@ -386,24 +639,51 @@ st.markdown(
         h2, h3 {
             font-size: 1.2rem !important;
         }
-        div[data-testid="stHorizontalBlock"]:has(.battery-wrap),
+        .app-title {
+            font-size: 2.1rem;
+        }
+        div[data-testid="stHorizontalBlock"]:has(.profile-btn-marker) {
+            flex-direction: row !important;
+            align-items: center !important;
+            flex-wrap: nowrap !important;
+        }
+        div[data-testid="stHorizontalBlock"]:has(.profile-btn-marker) > div:first-child {
+            flex: 1 1 auto !important;
+            width: auto !important;
+            min-width: 0 !important;
+        }
+        div[data-testid="stHorizontalBlock"]:has(.profile-btn-marker) > div:last-child {
+            flex: 0 0 56px !important;
+            width: 56px !important;
+            min-width: 56px !important;
+        }
         div[data-testid="stHorizontalBlock"]:has(.op-header-marker) {
             flex-direction: row !important;
             align-items: center !important;
             flex-wrap: nowrap !important;
         }
-        div[data-testid="stHorizontalBlock"]:has(.battery-wrap) > div:first-child,
         div[data-testid="stHorizontalBlock"]:has(.op-header-marker) > div:first-child {
             width: 65% !important;
             flex: 1 1 65% !important;
         }
-        div[data-testid="stHorizontalBlock"]:has(.battery-wrap) > div:last-child,
         div[data-testid="stHorizontalBlock"]:has(.op-header-marker) > div:last-child {
             width: 35% !important;
             flex: 1 1 35% !important;
         }
-        .battery-wrap {
-            margin-top: 0px !important;
+        .ring-card {
+            padding: 16px 16px 14px 16px;
+        }
+        .ring-body {
+            gap: 14px;
+        }
+        .ring-main-val {
+            font-size: 1.55rem;
+        }
+        .ring-foot {
+            grid-template-columns: repeat(2, 1fr);
+        }
+        .cat-card-val {
+            font-size: 1.35rem;
         }
         div[data-testid="stHorizontalBlock"]:has(.cat-card),
         div[data-testid="stHorizontalBlock"]:has(.week-box-marker) {
@@ -420,6 +700,10 @@ st.markdown(
             padding: 0.55rem 0.6rem !important;
             font-size: 0.88rem !important;
         }
+        div[data-testid="stHorizontalBlock"]:has(.profile-btn-marker) div.stButton > button {
+            padding: 0 !important;
+            font-size: 1.15rem !important;
+        }
     }
     </style>
     """,
@@ -432,6 +716,12 @@ CAT_CODES = {
     "Transportation": "T",
     "Bills": "B",
     "Others": "O",
+}
+CAT_COLORS = {
+    "Food": "#30d158",
+    "Transportation": "#0a84ff",
+    "Bills": "#bf5af2",
+    "Others": "#ff375f",
 }
 
 # --- SESSION STATE INITIALIZATION ---
@@ -464,6 +754,23 @@ if "carryover_notice" not in st.session_state:
   st.session_state.carryover_notice = ""
 if "profile_view" not in st.session_state:
   st.session_state.profile_view = "Info"
+if "calc_month_label" not in st.session_state:
+  st.session_state.calc_month_label = None
+if "profile_msg" not in st.session_state:
+  st.session_state.profile_msg = None
+if "editing_expense_id" not in st.session_state:
+  st.session_state.editing_expense_id = None
+if "confirm_delete_week_idx" not in st.session_state:
+  st.session_state.confirm_delete_week_idx = None
+
+
+def rebuild_active_cat_vectors():
+  vecs = {c: [] for c in CATEGORIES}
+  for e in st.session_state.active_entries or []:
+    cat = e.get("category")
+    if cat in vecs:
+      vecs[cat].append(round_money(e.get("price") or 0.0))
+  st.session_state.active_cat_vectors = vecs
 
 
 def compute_weekly_vector(cat_vectors_dict):
@@ -474,35 +781,65 @@ def compute_weekly_vector(cat_vectors_dict):
 
 
 def delete_active_expense(entry_idx):
-  entry = st.session_state.active_entries.pop(entry_idx)
-  cat_list = st.session_state.active_cat_vectors[entry["category"]]
-  if entry["price"] in cat_list:
-    cat_list.remove(entry["price"])
-  sync_to_db()
+  if 0 <= entry_idx < len(st.session_state.active_entries):
+    removed = st.session_state.active_entries.pop(entry_idx)
+    if st.session_state.editing_expense_id == removed.get("id"):
+      st.session_state.editing_expense_id = None
+    rebuild_active_cat_vectors()
+    sync_to_db()
+
+
+def update_active_expense(
+    entry_idx, new_name, new_price, new_cat, new_day_idx, new_day_label
+):
+  if 0 <= entry_idx < len(st.session_state.active_entries):
+    existing = st.session_state.active_entries[entry_idx]
+    st.session_state.active_entries[entry_idx] = {
+        "id": existing.get("id") or str(uuid.uuid4()),
+        "name": new_name.strip(),
+        "price": round_money(new_price),
+        "category": new_cat,
+        "day_idx": new_day_idx,
+        "day_label": new_day_label,
+    }
+    st.session_state.editing_expense_id = None
+    rebuild_active_cat_vectors()
+    sync_to_db()
 
 
 def delete_saved_week(week_idx):
-  st.session_state.saved_weeks.pop(week_idx)
-  for i, w in enumerate(st.session_state.saved_weeks, start=1):
-    w["week_num"] = i
+  if 0 <= week_idx < len(st.session_state.saved_weeks):
+    deleted_week = st.session_state.saved_weeks.pop(week_idx)
+    for i, w in enumerate(st.session_state.saved_weeks, start=1):
+      w["week_num"] = i
 
-  st.session_state.week_counter = len(st.session_state.saved_weeks) + 1
-  if st.session_state.saved_weeks:
-    last_start = st.session_state.saved_weeks[-1]["start_date"]
-    if isinstance(last_start, str):
-      last_start = datetime.date.fromisoformat(last_start)
-    st.session_state.week_start_date = last_start + datetime.timedelta(days=7)
+    st.session_state.week_counter = len(st.session_state.saved_weeks) + 1
+    deleted_start = deleted_week.get("start_date")
+    if isinstance(deleted_start, str):
+      deleted_start = datetime.date.fromisoformat(deleted_start)
+    if week_idx == len(st.session_state.saved_weeks) and isinstance(
+        deleted_start, datetime.date
+    ):
+      st.session_state.week_start_date = deleted_start
+    elif st.session_state.saved_weeks:
+      last_start = st.session_state.saved_weeks[-1]["start_date"]
+      if isinstance(last_start, str):
+        last_start = datetime.date.fromisoformat(last_start)
+      st.session_state.week_start_date = last_start + datetime.timedelta(days=7)
 
-  st.session_state.carryover_notice = (
-      "Deleted a recorded week and updated your monthly spent total."
-  )
-  sync_to_db()
+    st.session_state.confirm_delete_week_idx = None
+    st.session_state.carryover_notice = (
+        "Deleted a recorded week and updated your monthly spent total."
+    )
+    sync_to_db()
 
 
 def get_current_cycle_finished_spent():
   cycle_start_idx = ((st.session_state.week_counter - 1) // 4) * 4
   finished_in_cycle = st.session_state.saved_weeks[cycle_start_idx:]
-  return round(sum(w["total"] for w in finished_in_cycle), 2)
+  return round_money(
+      sum(round_money(w.get("total") or 0.0) for w in finished_in_cycle)
+  )
 
 
 # --- HUD DIALOGS ---
@@ -565,9 +902,17 @@ def hud_show_formula(action_num):
         r"\vec{P} = \left(\frac{100}{\vec{M}_A \cdot [1, 1, 1, 1]}\right)"
         r" \cdot \vec{R}"
     )
-    st.write("**3. Actual Peso Difference (Euclidean Vector Norm):**")
-    st.latex(r"\|\vec{M}\| = \sqrt{F^2 + T^2 + B^2 + O^2}")
-    st.latex(r"\text{Actual Peso Shift} = \|\vec{M}_B\| - \|\vec{M}_A\|")
+    st.write("**3. Peso Difference (Dot Product with All-Ones Vector):**")
+    st.caption(
+        "Each month vector is multiplied elementwise by an all-ones vector"
+        " $\\vec{1} = [1, 1, 1, 1]$ and summed to get a scalar total, then"
+        " Month A is subtracted from Month B."
+    )
+    st.latex(
+        r"\text{Dot}_A = \vec{M}_A \cdot [1, 1, 1, 1], \quad \text{Dot}_B ="
+        r" \vec{M}_B \cdot [1, 1, 1, 1]"
+    )
+    st.latex(r"\text{Peso Difference} = \text{Dot}_B - \text{Dot}_A")
 
 
 @st.dialog("Add Expense")
@@ -589,11 +934,11 @@ def hud_add_expense():
   finished_spent = get_current_cycle_finished_spent()
   remaining_monthly = max(
       0.0,
-      round(
-          st.session_state.monthly_budget - (finished_spent + current_spent), 2
+      round_money(
+          st.session_state.monthly_budget - (finished_spent + current_spent)
       ),
   )
-  remaining_week = round(st.session_state.weekly_budget - current_spent, 2)
+  remaining_week = round_money(st.session_state.weekly_budget - current_spent)
 
   st.caption(
       f"Weekly Budget: ₱{st.session_state.weekly_budget:,.2f} (Remaining:"
@@ -613,34 +958,36 @@ def hud_add_expense():
   exp_day_label = st.selectbox("Day of Week", list(day_options.keys()))
 
   if st.button("Save Expense", type="primary"):
+    clean_price = round_money(exp_price)
     if not exp_name.strip():
       st.warning("Enter an expense name first.")
-    elif exp_price <= 0:
+    elif clean_price <= 0:
       st.warning("Enter a price greater than 0.")
-    elif round(exp_price, 2) > remaining_monthly:
+    elif clean_price > remaining_monthly:
       st.error(
           "Cannot exceed remaining monthly budget of"
           f" ₱{remaining_monthly:,.2f}!"
       )
     else:
       day_idx = day_options[exp_day_label]
-      st.session_state.active_cat_vectors[exp_cat].append(float(exp_price))
       st.session_state.active_entries.append({
+          "id": str(uuid.uuid4()),
           "name": exp_name.strip(),
-          "price": float(exp_price),
+          "price": clean_price,
           "category": exp_cat,
           "day_idx": day_idx,
           "day_label": exp_day_label,
       })
+      rebuild_active_cat_vectors()
       sync_to_db()
       st.rerun()
 
 
 @st.dialog("Set Budget Per Week")
 def hud_set_budget():
-  monthly_cap = float(st.session_state.monthly_budget)
+  monthly_cap = round_money(st.session_state.monthly_budget)
   finished_spent = get_current_cycle_finished_spent()
-  max_allowed_weekly = max(0.0, round(monthly_cap - finished_spent, 2))
+  max_allowed_weekly = max(0.0, round_money(monthly_cap - finished_spent))
 
   st.info(
       f"**Monthly Budget:** ₱{monthly_cap:,.2f}  |  **Already Spent This"
@@ -648,7 +995,7 @@ def hud_set_budget():
       f"**Maximum Weekly Budget Allowed:** ₱{max_allowed_weekly:,.2f}"
   )
 
-  current_b = min(float(st.session_state.weekly_budget), max_allowed_weekly)
+  current_b = min(round_money(st.session_state.weekly_budget), max_allowed_weekly)
   if max_allowed_weekly > 0:
     slider_val = st.slider(
         f"Weekly Budget Slider (Max: ₱{max_allowed_weekly:,.2f})",
@@ -673,15 +1020,16 @@ def hud_set_budget():
     st.warning("Your monthly budget has been fully used up.")
 
   if st.button("Save Weekly Budget", type="primary"):
-    if final_budget <= 0:
+    clean_budget = round_money(final_budget)
+    if clean_budget <= 0:
       st.error("Invalid budget: Weekly budget must be greater than ₱0.")
-    elif final_budget > max_allowed_weekly:
+    elif clean_budget > max_allowed_weekly:
       st.error(
           "Cannot exceed remaining monthly budget of"
           f" ₱{max_allowed_weekly:,.2f}!"
       )
     else:
-      st.session_state.weekly_budget = float(final_budget)
+      st.session_state.weekly_budget = clean_budget
       st.session_state.weekly_budget_set = True
       sync_to_db()
       st.rerun()
@@ -691,6 +1039,8 @@ def hud_set_budget():
 def hud_week_details(week_record):
   st.subheader(f"Week {week_record['week_num']} ({week_record['date_range']})")
   start_d = week_record["start_date"]
+  if isinstance(start_d, str):
+    start_d = datetime.date.fromisoformat(start_d)
   entries = week_record["entries"] or []
 
   for idx in range(7):
@@ -709,7 +1059,7 @@ def hud_week_details(week_record):
       st.caption(f"   ↳ {details}")
 
   st.divider()
-  st.write("**Category Vector [F, T, B, O]:**", week_record["vector"])
+  st.write(f"**Category Vector [F, T, B, O]:** {week_record['vector']}")
   st.success(f"Week Total: ₱{week_record['total']:,.2f}")
 
 
@@ -719,16 +1069,30 @@ def hud_user_profile():
   with btn_col1:
     if st.button("Info", key="btn_profile_info", use_container_width=True):
       st.session_state.profile_view = "Info"
+      st.session_state.profile_msg = None
   with btn_col2:
     if st.button(
         "Settings", key="btn_profile_settings", use_container_width=True
     ):
       st.session_state.profile_view = "Settings"
+      st.session_state.profile_msg = None
   with btn_col3:
     if st.button("About", key="btn_profile_about", use_container_width=True):
       st.session_state.profile_view = "About"
+      st.session_state.profile_msg = None
 
   st.divider()
+
+  if st.session_state.profile_msg:
+    kind, msg = st.session_state.profile_msg
+    if kind == "success":
+      st.success(msg)
+    elif kind == "error":
+      st.error(msg)
+    elif kind == "warning":
+      st.warning(msg)
+    else:
+      st.info(msg)
 
   if st.session_state.profile_view == "Info":
     st.write(f"**Name:** {st.session_state.user_name}")
@@ -746,6 +1110,7 @@ def hud_user_profile():
     )
     st.write("")
     if st.button("Edit Profile Details", use_container_width=True):
+      st.session_state.profile_msg = None
       st.session_state.page = "profile"
       st.rerun()
 
@@ -758,14 +1123,13 @@ def hud_user_profile():
     ).strip()
     if st.button("Update Name", key="btn_update_name"):
       if not new_display_name:
-        st.warning("Name cannot be empty.")
+        st.session_state.profile_msg = ("warning", "Name cannot be empty.")
       elif new_display_name == st.session_state.user_name:
-        st.info("That is already your name.")
+        st.session_state.profile_msg = ("info", "That is already your name.")
       else:
         st.session_state.user_name = new_display_name
         sync_to_db()
-        st.success("Name updated.")
-        st.rerun()
+        st.session_state.profile_msg = ("success", "Name updated.")
 
     st.divider()
 
@@ -777,30 +1141,37 @@ def hud_user_profile():
     ).strip()
     if st.button("Update Username", key="btn_update_user"):
       if not new_username:
-        st.warning("Username cannot be empty.")
+        st.session_state.profile_msg = ("warning", "Username cannot be empty.")
       elif new_username == st.session_state.auth_username:
-        st.info("That is already your username.")
+        st.session_state.profile_msg = ("info", "That is already your username.")
       else:
-        existing = (
-            supabase.table("users")
-            .select("username")
-            .eq("username", new_username)
-            .execute()
-        )
-        exact_existing = [
-            row
-            for row in (existing.data or [])
-            if row.get("username") == new_username
-        ]
-        if exact_existing:
-          st.error("Username already taken.")
-        else:
-          supabase.table("users").update({"username": new_username}).eq(
-              "username", st.session_state.auth_username
-          ).execute()
-          st.session_state.auth_username = new_username
-          st.success("Username updated.")
-          st.rerun()
+        try:
+          existing = (
+              supabase.table("users")
+              .select("username")
+              .eq("username", new_username)
+              .execute()
+          )
+          exact_existing = [
+              row
+              for row in (existing.data or [])
+              if row.get("username") == new_username
+          ]
+          if exact_existing:
+            st.session_state.profile_msg = ("error", "Username already taken.")
+          else:
+            old_username = st.session_state.auth_username
+            supabase.table("users").update({
+                "username": new_username,
+                "tracker_data": serialize_tracker_data(),
+            }).eq("username", old_username).execute()
+            st.session_state.auth_username = new_username
+            st.session_state.profile_msg = ("success", "Username updated.")
+        except Exception as e:
+          st.session_state.profile_msg = (
+              "error",
+              f"Could not update username: {e}",
+          )
 
     st.divider()
 
@@ -822,27 +1193,39 @@ def hud_user_profile():
     )
     if st.button("Update Password", key="btn_update_pass"):
       if not curr_pass or not new_pass or not conf_pass:
-        st.warning("Fill out all password fields.")
+        st.session_state.profile_msg = ("warning", "Fill out all password fields.")
       elif len(new_pass) < 4:
-        st.warning("New password must be at least 4 characters.")
-      elif new_pass != conf_pass:
-        st.error("New passwords do not match.")
-      else:
-        res = (
-            supabase.table("users")
-            .select("password_hash")
-            .eq("username", st.session_state.auth_username)
-            .execute()
+        st.session_state.profile_msg = (
+            "warning",
+            "New password must be at least 4 characters.",
         )
-        if not res.data or not verify_password(
-            curr_pass, res.data[0]["password_hash"]
-        ):
-          st.error("Current password is incorrect.")
-        else:
-          supabase.table("users").update(
-              {"password_hash": hash_password(new_pass)}
-          ).eq("username", st.session_state.auth_username).execute()
-          st.success("Password updated.")
+      elif new_pass != conf_pass:
+        st.session_state.profile_msg = ("error", "New passwords do not match.")
+      else:
+        try:
+          res = (
+              supabase.table("users")
+              .select("password_hash")
+              .eq("username", st.session_state.auth_username)
+              .execute()
+          )
+          if not res.data or not verify_password(
+              curr_pass, res.data[0]["password_hash"]
+          ):
+            st.session_state.profile_msg = (
+                "error",
+                "Current password is incorrect.",
+            )
+          else:
+            supabase.table("users").update(
+                {"password_hash": hash_password(new_pass)}
+            ).eq("username", st.session_state.auth_username).execute()
+            st.session_state.profile_msg = ("success", "Password updated.")
+        except Exception as e:
+          st.session_state.profile_msg = (
+              "error",
+              f"Could not update password: {e}",
+          )
 
     st.divider()
 
@@ -916,9 +1299,9 @@ def hud_user_profile():
             align-items: center;
             justify-content: space-between;
             gap: 6px;
-            background: rgba(255, 255, 255, 0.04);
-            border: 1px solid rgba(255, 255, 255, 0.1);
-            border-radius: 8px;
+            background: #18181a;
+            border: 1px solid rgba(255, 255, 255, 0.08);
+            border-radius: 12px;
             padding: 8px 10px;
         ">
             <span style="font-size: 0.88rem;">{name}</span>
@@ -952,8 +1335,8 @@ if not st.session_state.logged_in:
   st.markdown(
       """
       <div style="margin-bottom: 6px;">
-          <span style="font-size: 2.6rem; font-weight: 900; color: #21c354; letter-spacing: 2px;">E.T</span>
-          <span style="font-size: 1.3rem; font-weight: 600; color: #9aa4b2; margin-left: 8px;">Expense Tracker</span>
+          <span style="font-size: 2.8rem; font-weight: 900; color: #30d158; letter-spacing: 1px;">E.T</span>
+          <span style="font-size: 1.2rem; font-weight: 600; color: #8e8e93; margin-left: 8px;">Expense Tracker</span>
       </div>
       """,
       unsafe_allow_html=True,
@@ -1067,7 +1450,7 @@ if not st.session_state.logged_in:
 # ==========================================
 elif st.session_state.page == "profile":
   st.markdown(
-      '<div style="font-size: 0.9rem; font-weight: 800; color: #21c354; letter-spacing: 1.5px;">E.T • EXPENSE TRACKER</div>',
+      '<div class="app-kicker">E.T • EXPENSE TRACKER</div>',
       unsafe_allow_html=True,
   )
   st.title("Create Your Profile")
@@ -1106,9 +1489,10 @@ elif st.session_state.page == "profile":
       st.error("Invalid budget: Monthly budget must be greater than ₱0.")
     else:
       st.session_state.user_name = name_input.strip()
-      st.session_state.monthly_budget = float(monthly_budget_input)
-      if st.session_state.weekly_budget > float(monthly_budget_input):
-        st.session_state.weekly_budget = float(monthly_budget_input)
+      st.session_state.monthly_budget = round_money(monthly_budget_input)
+      if st.session_state.weekly_budget > st.session_state.monthly_budget:
+        st.session_state.weekly_budget = st.session_state.monthly_budget
+        st.session_state.weekly_budget_set = st.session_state.weekly_budget > 0
       st.session_state.week_start_date = start_date_input
       st.session_state.page = "tracker"
       sync_to_db()
@@ -1120,19 +1504,20 @@ elif st.session_state.page == "profile":
 elif st.session_state.page == "tracker":
   with st.sidebar:
     st.markdown(
-        '<div class="profile-btn-marker" style="display: none;"></div>',
+        '<div class="sidebar-profile-marker" style="display: none;"></div>',
         unsafe_allow_html=True,
     )
     if st.button(
-        st.session_state.user_name,
+        "Profile",
         key="btn_sidebar_profile",
-        use_container_width=True,
+        help="Profile",
     ):
       st.session_state.profile_view = "Info"
+      st.session_state.profile_msg = None
       hud_user_profile()
 
     st.markdown(
-        '<div style="font-size: 1.05rem; font-weight: 700; color: #21c354;'
+        '<div style="font-size: 1.05rem; font-weight: 800; color: #30d158;'
         ' margin-top: 8px; margin-bottom: 4px; letter-spacing: 0.5px;">E.T • Expense Record</div>',
         unsafe_allow_html=True,
     )
@@ -1168,26 +1553,26 @@ elif st.session_state.page == "tracker":
           v = rec.get("vector") or [0, 0, 0, 0]
           st.markdown(
               f"""
-              <div style="font-size: 0.84rem; color: #9aa4b2; margin-bottom: 6px;">
-                  <div>Total: <strong style="color: #f0f2f6;">₱{rec['total']:,.2f}</strong></div>
+              <div style="font-size: 0.84rem; color: #8e8e93; margin-bottom: 6px;">
+                  <div>Total: <strong style="color: #ffffff;">₱{rec['total']:,.2f}</strong></div>
                   <div style="
                       display: grid;
                       grid-template-columns: repeat(4, 1fr);
                       text-align: center;
-                      background: rgba(255, 255, 255, 0.04);
-                      border: 1px solid rgba(255, 255, 255, 0.1);
-                      border-radius: 6px;
-                      padding: 4px 2px;
+                      background: #1c1c1e;
+                      border: 1px solid rgba(255, 255, 255, 0.08);
+                      border-radius: 10px;
+                      padding: 6px 2px;
                       margin-top: 4px;
                   ">
-                      <div style="font-weight: 700; color: #21c354;">F</div>
-                      <div style="font-weight: 700; color: #21c354;">T</div>
-                      <div style="font-weight: 700; color: #21c354;">B</div>
-                      <div style="font-weight: 700; color: #21c354;">O</div>
-                      <div style="color: #f0f2f6;">{v[0]}</div>
-                      <div style="color: #f0f2f6;">{v[1]}</div>
-                      <div style="color: #f0f2f6;">{v[2]}</div>
-                      <div style="color: #f0f2f6;">{v[3]}</div>
+                      <div style="font-weight: 800; color: {CAT_COLORS['Food']};">F</div>
+                      <div style="font-weight: 800; color: {CAT_COLORS['Transportation']};">T</div>
+                      <div style="font-weight: 800; color: {CAT_COLORS['Bills']};">B</div>
+                      <div style="font-weight: 800; color: {CAT_COLORS['Others']};">O</div>
+                      <div style="color: #f5f5f7;">{v[0]}</div>
+                      <div style="color: #f5f5f7;">{v[1]}</div>
+                      <div style="color: #f5f5f7;">{v[2]}</div>
+                      <div style="color: #f5f5f7;">{v[3]}</div>
                   </div>
               </div>
               """,
@@ -1197,20 +1582,39 @@ elif st.session_state.page == "tracker":
           if st.button(
               "🗑️", key=f"saved_week_del_{w_idx}", help="Delete recorded week"
           ):
-            delete_saved_week(w_idx)
+            st.session_state.confirm_delete_week_idx = w_idx
             st.rerun()
 
-  total_monthly_budget = st.session_state.monthly_budget
+        if st.session_state.confirm_delete_week_idx == w_idx:
+          st.caption(f"Delete Week {rec['week_num']}?")
+          c_yes, c_no = st.columns(2)
+          with c_yes:
+            if st.button("Yes", key=f"confirm_del_yes_{w_idx}"):
+              delete_saved_week(w_idx)
+              st.rerun()
+          with c_no:
+            if st.button("No", key=f"confirm_del_no_{w_idx}"):
+              st.session_state.confirm_delete_week_idx = None
+              st.rerun()
+
+  total_monthly_budget = round_money(st.session_state.monthly_budget)
   finished_spent_this_month = get_current_cycle_finished_spent()
+  max_weekly_from_month = max(
+      0.0, round_money(total_monthly_budget - finished_spent_this_month)
+  )
   has_weekly_budget = (
-      st.session_state.weekly_budget_set and st.session_state.weekly_budget > 0
+      st.session_state.weekly_budget_set
+      and st.session_state.weekly_budget > 0
+      and max_weekly_from_month > 0
   )
   total_weekly_budget = (
-      min(st.session_state.weekly_budget, total_monthly_budget)
+      min(round_money(st.session_state.weekly_budget), max_weekly_from_month)
       if has_weekly_budget
       else 0.0
   )
   st.session_state.weekly_budget = total_weekly_budget
+  if not has_weekly_budget:
+    st.session_state.weekly_budget_set = False
 
   start_date = st.session_state.week_start_date
   end_date = start_date + datetime.timedelta(days=6)
@@ -1219,13 +1623,11 @@ elif st.session_state.page == "tracker":
   current_week_vec = compute_weekly_vector(st.session_state.active_cat_vectors)
   total_weekly_spent = category_dot_product_total(current_week_vec)
 
-  remaining = round(total_weekly_budget - total_weekly_spent, 2)
+  remaining = round_money(total_weekly_budget - total_weekly_spent)
   remaining_monthly_now = max(
       0.0,
-      round(
-          total_monthly_budget
-          - (finished_spent_this_month + total_weekly_spent),
-          2,
+      round_money(
+          total_monthly_budget - (finished_spent_this_month + total_weekly_spent)
       ),
   )
   remaining_ratio = (
@@ -1235,82 +1637,95 @@ elif st.session_state.page == "tracker":
 
   if not has_weekly_budget:
     bar_color = "rgba(255,255,255,0.2)"
+    track_color = "rgba(255,255,255,0.08)"
   elif remaining_ratio <= 0.20:
-    bar_color = "#ff4b4b"
+    bar_color = "#ff375f"
+    track_color = "rgba(255,55,95,0.20)"
   elif remaining_ratio <= 0.50:
-    bar_color = "#ffa421"
+    bar_color = "#ff9f0a"
+    track_color = "rgba(255,159,10,0.20)"
   else:
-    bar_color = "#21c354"
+    bar_color = "#30d158"
+    track_color = "rgba(48,209,88,0.20)"
 
-  radius = 50
+  radius = 52
   circumference = 2 * math.pi * radius
   dash_offset = circumference * (1 - (fill_pct / 100.0))
-  if not has_weekly_budget:
-    rem_display = "₱0"
-  else:
-    rem_display = (
-        f"₱{remaining:,.0f}" if remaining >= 0 else f"-₱{abs(remaining):,.0f}"
-    )
+  progress_opacity = 1 if fill_pct > 0 else 0
+  cap_angle = (fill_pct / 100.0) * 2 * math.pi
+  cap_x = 75 + radius * math.sin(cap_angle)
+  cap_y = 75 - radius * math.cos(cap_angle)
+  cap_deg = (fill_pct / 100.0) * 360
 
-  top_left, top_right = st.columns([3, 1])
-  with top_left:
-    st.markdown(
-        """
-        <div style="display: flex; align-items: baseline; gap: 10px; margin-top: 6px; margin-bottom: 2px;">
-            <span style="font-size: 2rem; font-weight: 900; color: #21c354; letter-spacing: 2px;">E.T</span>
-            <span style="font-size: 0.95rem; font-weight: 600; color: #9aa4b2;">Expense Tracker</span>
-        </div>
-        """,
-        unsafe_allow_html=True,
-    )
-    st.markdown(
-        f"<h3 style='margin-top: 2px; margin-bottom: 8px;'>Week {current_week_num}:"
-        f" {start_date.strftime('%b %d')} - {end_date.strftime('%b %d, %Y')}</h3>",
-        unsafe_allow_html=True,
-    )
-    weekly_label = (
-        f"₱{total_weekly_budget:,.2f}" if has_weekly_budget else "Not Set"
-    )
-    st.markdown(
-        f"""
-        <div style="
-            background: rgba(255, 255, 255, 0.06);
-            border: 1px solid rgba(255, 255, 255, 0.14);
-            border-radius: 10px;
-            padding: 10px 14px;
-            margin-top: 4px;
-            margin-bottom: 14px;
-            display: inline-block;
-        ">
-            <div style="font-size: 0.92rem; color: #f0f2f6; margin-bottom: 4px;">
-                <strong>Weekly Budget:</strong> <span style="color: #21c354; font-weight: 700;">{weekly_label}</span>
-            </div>
-            <div style="font-size: 0.92rem; color: #f0f2f6;">
-                <strong>Monthly Cap:</strong> ₱{total_monthly_budget:,.2f} &nbsp;|&nbsp;
-                <strong>Left This Month:</strong> <span style="color: #21c354; font-weight: 700;">₱{remaining_monthly_now:,.2f}</span>
-            </div>
-        </div>
-        """,
-        unsafe_allow_html=True,
-    )
-  with top_right:
-    st.markdown(
-        f"""
-        <div class="battery-wrap" style="display: flex; align-items: center; justify-content: center; width: 124px; margin: 0 auto 8px auto;">
-            <svg width="124" height="124" viewBox="0 0 124 124">
-                <circle cx="62" cy="62" r="{radius}" fill="rgba(0,0,0,0.35)" stroke="rgba(255,255,255,0.14)" stroke-width="9" />
-                <circle cx="62" cy="62" r="{radius}" fill="none" stroke="{bar_color}" stroke-width="9"
-                    stroke-dasharray="{circumference:.2f}" stroke-dashoffset="{dash_offset:.2f}"
-                    stroke-linecap="round" transform="rotate(-90 62 62)" />
-                <text x="62" y="67" text-anchor="middle" fill="#f0f2f6" font-size="16" font-weight="700">{rem_display}</text>
-            </svg>
-        </div>
-        """,
-        unsafe_allow_html=True,
-    )
-    if st.button("Edit Profile"):
-      st.session_state.page = "profile"
-      st.rerun()
+  # --- HEADER: BIG TITLE ---
+  st.markdown(
+      '<div class="app-title">Summary</div>',
+      unsafe_allow_html=True,
+  )
+
+  # --- BUDGET RING CARD ---
+  date_range_label = (
+      f"{start_date.strftime('%b %d')} - {end_date.strftime('%b %d, %Y')}"
+  )
+  weekly_label = (
+      f"₱{total_weekly_budget:,.2f}" if has_weekly_budget else "Not Set"
+  )
+  spent_color = (
+      "#ff375f"
+      if has_weekly_budget and total_weekly_spent > total_weekly_budget
+      else "#ffffff"
+  )
+  remaining_label = f"₱{remaining:,.2f}" if has_weekly_budget else "₱0.00"
+  remaining_color = bar_color if has_weekly_budget else "#8e8e93"
+
+  ring_sub = (
+      f"₱{total_weekly_spent:,.2f} spent of {weekly_label}"
+      if has_weekly_budget
+      else "Set a weekly budget to start"
+  )
+  ring_card_html = (
+      '<div class="ring-card">'
+      '<div class="ring-head">'
+      '<span class="ring-week">Budget Ring</span>'
+      f'<span class="ring-dates">Week {current_week_num} • {date_range_label}</span>'
+      "</div>"
+      '<div class="ring-body">'
+      '<div class="ring-wrap">'
+      '<svg width="150" height="150" viewBox="0 0 150 150">'
+      f'<circle cx="75" cy="75" r="{radius}" fill="none"'
+      f' stroke="{track_color}" stroke-width="24" />'
+      f'<circle cx="75" cy="75" r="{radius}" fill="none" stroke="{bar_color}"'
+      ' stroke-width="24"'
+      f' stroke-dasharray="{circumference:.2f}"'
+      f' stroke-dashoffset="{dash_offset:.2f}"'
+      f' stroke-opacity="{progress_opacity}"'
+      ' stroke-linecap="round" transform="rotate(-90 75 75)" />'
+      f'<g transform="translate({cap_x:.2f} {cap_y:.2f}) rotate({cap_deg:.2f})">'
+      f'<circle r="14" fill="{bar_color}" />'
+      '<path d="M-6 0 H6 M1.5 -5.5 L6.5 0 L1.5 5.5" stroke="#000000"'
+      ' stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"'
+      ' fill="none" />'
+      "</g></svg>"
+      "</div>"
+      '<div class="ring-main">'
+      '<div class="ring-main-label">Remaining</div>'
+      f'<div class="ring-main-val" style="color:{remaining_color} !important;">{remaining_label}</div>'
+      f'<div class="ring-main-sub">{ring_sub}</div>'
+      "</div>"
+      "</div>"
+      '<div class="ring-foot">'
+      '<div><div class="stat-label">Weekly Budget</div>'
+      f'<div class="stat-val" style="color:#30d158 !important;">{weekly_label}</div></div>'
+      '<div><div class="stat-label">Spent</div>'
+      f'<div class="stat-val" style="color:{spent_color} !important;">₱{total_weekly_spent:,.2f}</div></div>'
+      '<div><div class="stat-label">Monthly Cap</div>'
+      f'<div class="stat-val">₱{total_monthly_budget:,.2f}</div></div>'
+      '<div><div class="stat-label">Left This Month</div>'
+      f'<div class="stat-val" style="color:#30d158 !important;">₱{remaining_monthly_now:,.2f}</div></div>'
+      "</div>"
+      "</div>"
+  )
+  st.markdown(ring_card_html, unsafe_allow_html=True)
 
   if st.session_state.carryover_notice:
     st.info(st.session_state.carryover_notice)
@@ -1322,7 +1737,7 @@ elif st.session_state.page == "tracker":
         " adding expenses."
     )
   elif total_weekly_spent > total_weekly_budget:
-    over_amt = round(total_weekly_spent - total_weekly_budget, 2)
+    over_amt = round_money(total_weekly_spent - total_weekly_budget)
     st.error(
         f"⚠️ Overspent this week by ₱{over_amt:,.2f}! (₱{total_weekly_spent:,.2f}"
         f" / ₱{total_weekly_budget:,.2f}) - The ₱{over_amt:,.2f} excess is"
@@ -1334,8 +1749,6 @@ elif st.session_state.page == "tracker":
         f"Spent: ₱{total_weekly_spent:,.2f} / ₱{total_weekly_budget:,.2f}  |"
         f"  Remaining: ₱{remaining:,.2f}"
     )
-
-  st.divider()
 
   st.markdown(
       '<div class="main-action-marker" style="display: none;"></div>',
@@ -1376,10 +1789,14 @@ elif st.session_state.page == "tracker":
         )
       else:
         spent_in_month = get_current_cycle_finished_spent()
-        rem_monthly = max(0.0, round(total_monthly_budget - spent_in_month, 2))
-        over_amt = max(0.0, round(total_weekly_spent - total_weekly_budget, 2))
+        rem_monthly = max(
+            0.0, round_money(total_monthly_budget - spent_in_month)
+        )
+        over_amt = max(
+            0.0, round_money(total_weekly_spent - total_weekly_budget)
+        )
         rem_portion = max(
-            0.0, round(total_weekly_budget - total_weekly_spent, 2)
+            0.0, round_money(total_weekly_budget - total_weekly_spent)
         )
         next_budget = min(rem_portion, rem_monthly)
         st.session_state.weekly_budget = next_budget
@@ -1389,8 +1806,7 @@ elif st.session_state.page == "tracker":
           st.session_state.carryover_notice = (
               f"Week {current_week_num} finished over budget by"
               f" ₱{over_amt:,.2f}! That excess was deducted from your monthly"
-              f" budget (₱{rem_monthly:,.2f} left this month). Click 'Set"
-              " Budget Per Week' to set your next budget."
+              f" budget (₱{rem_monthly:,.2f} left this month)."
           )
         elif next_budget > 0:
           st.session_state.carryover_notice = (
@@ -1409,51 +1825,156 @@ elif st.session_state.page == "tracker":
       st.session_state.week_start_date = start_date + datetime.timedelta(days=7)
       st.session_state.active_cat_vectors = {c: [] for c in CATEGORIES}
       st.session_state.active_entries = []
+      st.session_state.editing_expense_id = None
+      st.session_state.confirm_delete_week_idx = None
       sync_to_db()
       st.rerun()
 
   st.subheader(f"Week {current_week_num} Category Vectors")
-  v_cols = st.columns(4)
-  for i, cat in enumerate(CATEGORIES):
-    cat_vec = st.session_state.active_cat_vectors.get(cat) or []
-    cat_sum = current_week_vec[i]
-    vec_str = str(cat_vec) if cat_vec else "[0]"
-    with v_cols[i]:
-      st.markdown(
-          f"""
-          <div class="cat-card">
-              <div class="cat-card-title">{cat} ({CAT_CODES[cat]})</div>
-              <div class="cat-card-val">₱{cat_sum:,.2f}</div>
-              <div class="cat-card-vec">Vec: {vec_str}</div>
-          </div>
-          """,
-          unsafe_allow_html=True,
+  for row_start in range(0, len(CATEGORIES), 2):
+    v_cols = st.columns(2)
+    for j in range(2):
+      i = row_start + j
+      cat = CATEGORIES[i]
+      cat_vec = st.session_state.active_cat_vectors.get(cat) or []
+      cat_sum = current_week_vec[i]
+      vec_str = str(cat_vec) if cat_vec else "[0]"
+      cat_color = CAT_COLORS[cat]
+      max_v = max(cat_vec) if cat_vec else 0.0
+      bars_html = "".join(
+          f'<span class="cat-bar" style="height: '
+          f'{(max(10.0, (v / max_v) * 100.0) if max_v > 0 else 10.0):.0f}%;'
+          f' background: {cat_color};"></span>'
+          for v in cat_vec[-16:]
       )
+      with v_cols[j]:
+        st.markdown(
+            '<div class="cat-card">'
+            f'<div class="cat-card-title">{cat} ({CAT_CODES[cat]})</div>'
+            '<div class="cat-card-sub">This week</div>'
+            f'<div class="cat-card-val" style="color: {cat_color} !important;">₱{cat_sum:,.2f}</div>'
+            f'<div class="cat-bars">{bars_html}</div>'
+            f'<div class="cat-card-vec">Vec: {vec_str}</div>'
+            "</div>",
+            unsafe_allow_html=True,
+        )
 
   if st.session_state.active_entries:
     with st.expander("Logged Expenses This Week", expanded=False):
+      filter_cat = st.selectbox(
+          "Filter by Category", ["All"] + CATEGORIES, key="exp_filter_cat"
+      )
+      search_q = (
+          st.text_input(
+              "Search Expense Name",
+              placeholder="Type to filter...",
+              key="exp_search_q",
+          )
+          .strip()
+          .lower()
+      )
+
       for idx, item in enumerate(st.session_state.active_entries):
-        exp_col, btn_col = st.columns([5, 1])
+        if filter_cat != "All" and item["category"] != filter_cat:
+          continue
+        if search_q and search_q not in item["name"].lower():
+          continue
+
+        entry_id = item.get("id")
+        exp_col, edit_col, btn_col = st.columns([4, 1, 1])
         with exp_col:
           st.write(
               f"• **{item['name']}** - ₱{item['price']:,.2f}"
               f" [{item['category']}] ({item['day_label']})"
           )
+        with edit_col:
+          if st.button("✏️ Edit", key=f"main_edit_{entry_id or idx}"):
+            st.session_state.editing_expense_id = entry_id
+            st.rerun()
         with btn_col:
-          if st.button("🗑️ Delete", key=f"main_del_{idx}"):
+          if st.button("🗑️ Del", key=f"main_del_{entry_id or idx}"):
             delete_active_expense(idx)
             st.rerun()
 
-  st.divider()
+        if st.session_state.editing_expense_id == entry_id:
+          day_opts = {}
+          for d_i in range(7):
+            d_obj = start_date + datetime.timedelta(days=d_i)
+            lbl = f"{d_obj.strftime('%A')} ({d_obj.strftime('%b %d, %Y')})"
+            day_opts[lbl] = d_i
 
-  menu = st.selectbox(
-      "Choose an operation",
-      [
-          "1. View Total Expense",
-          "2. Total Expense Per Month",
-          "3. Spend INC/DEC",
-      ],
-  )
+          edit_name = st.text_input(
+              "Edit Name",
+              value=item["name"],
+              key=f"edit_name_{entry_id or idx}",
+          )
+          other_spent = round_money(
+              total_weekly_spent - float(item["price"])
+          )
+          max_edit_price = max(
+              0.0,
+              round_money(
+                  total_monthly_budget
+                  - (finished_spent_this_month + other_spent)
+              ),
+          )
+          edit_price = st.number_input(
+              "Edit Price (₱)",
+              min_value=0.0,
+              max_value=max_edit_price,
+              value=min(float(item["price"]), max_edit_price),
+              step=10.0,
+              key=f"edit_price_{entry_id or idx}",
+          )
+          edit_cat = st.selectbox(
+              "Edit Category",
+              CATEGORIES,
+              index=(
+                  CATEGORIES.index(item["category"])
+                  if item["category"] in CATEGORIES
+                  else 0
+              ),
+              key=f"edit_cat_{entry_id or idx}",
+          )
+          day_keys = list(day_opts.keys())
+          default_d_idx = (
+              item["day_idx"]
+              if isinstance(item.get("day_idx"), int)
+              and 0 <= item["day_idx"] < len(day_keys)
+              else 0
+          )
+          edit_day_lbl = st.selectbox(
+              "Edit Day",
+              day_keys,
+              index=default_d_idx,
+              key=f"edit_day_{entry_id or idx}",
+          )
+
+          s_col, c_col = st.columns(2)
+          with s_col:
+            if st.button(
+                "Save Changes",
+                key=f"save_edit_{entry_id or idx}",
+                type="primary",
+            ):
+              if not edit_name.strip():
+                st.warning("Expense name cannot be empty.")
+              elif round_money(edit_price) <= 0:
+                st.warning("Price must be greater than 0.")
+              else:
+                update_active_expense(
+                    idx,
+                    edit_name,
+                    edit_price,
+                    edit_cat,
+                    day_opts[edit_day_lbl],
+                    edit_day_lbl,
+                )
+                st.rerun()
+          with c_col:
+            if st.button("Cancel", key=f"cancel_edit_{entry_id or idx}"):
+              st.session_state.editing_expense_id = None
+              st.rerun()
 
   st.divider()
 
@@ -1487,7 +2008,10 @@ elif st.session_state.page == "tracker":
   # ==========================================
   # OPERATION 1: VIEW TOTAL EXPENSE
   # ==========================================
-  if menu.startswith("1."):
+  with st.container(border=True):
+    st.markdown(
+        '<span class="op-box-marker"></span>', unsafe_allow_html=True
+    )
     op_left, op_right = st.columns([3, 1])
     with op_left:
       st.subheader("1. View Total Expense")
@@ -1499,8 +2023,7 @@ elif st.session_state.page == "tracker":
         hud_show_formula(1)
 
     st.markdown(
-        '<p style="text-align: justify; color: #9aa4b2; font-size: 0.92rem;'
-        ' margin-top: 2px; margin-bottom: 12px;">This feature allows users to'
+        '<p class="op-desc">This feature allows users to'
         " monitor and review their overall expenses. It provides a summary of"
         " recorded expenses, making it easier to track spending, view expense"
         " totals, and understand the distribution of expenses through a visual"
@@ -1541,7 +2064,10 @@ elif st.session_state.page == "tracker":
   # ==========================================
   # OPERATION 2: TOTAL EXPENSE PER MONTH
   # ==========================================
-  elif menu.startswith("2."):
+  with st.container(border=True):
+    st.markdown(
+        '<span class="op-box-marker"></span>', unsafe_allow_html=True
+    )
     op_left, op_right = st.columns([3, 1])
     with op_left:
       st.subheader("2. Total Expense Per Month")
@@ -1553,8 +2079,7 @@ elif st.session_state.page == "tracker":
         hud_show_formula(2)
 
     st.markdown(
-        '<p style="text-align: justify; color: #9aa4b2; font-size: 0.92rem;'
-        ' margin-top: 2px; margin-bottom: 12px;">This feature calculates the'
+        '<p class="op-desc">This feature calculates the'
         " overall monthly expenses by combining the four weekly expense"
         " <strong>vectors</strong> using <strong>vector addition</strong>. It"
         " provides the total amount spent across all four categories: Food,"
@@ -1565,27 +2090,37 @@ elif st.session_state.page == "tracker":
 
     month_names = [f"Month {m['month_num']}" for m in months_list]
     chosen_m_label = st.selectbox("Select Month to Calculate", month_names)
-    chosen_m = months_list[month_names.index(chosen_m_label)]
 
     if st.button("Calculate Monthly Vector", type="primary"):
-      for w in chosen_m["weeks"]:
+      st.session_state.calc_month_label = chosen_m_label
+      st.rerun()
+
+    if (
+        st.session_state.calc_month_label == chosen_m_label
+        and chosen_m_label in month_names
+    ):
+      calc_m = months_list[month_names.index(chosen_m_label)]
+      for w in calc_m["weeks"]:
         st.write(
             f"**Week {w['week_num']} ({w['date_range']}):** Vector ="
             f" {w['vector']} | Total = ₱{w['total']:,.2f}"
         )
       st.divider()
       st.write("**Total Expense Per Month Vector [F, T, B, O]:**")
-      for cat, val in zip(CATEGORIES, chosen_m["vector"]):
+      for cat, val in zip(CATEGORIES, calc_m["vector"]):
         st.write(f"• **{cat} ({CAT_CODES[cat]}):** ₱{val:,.2f}")
       st.success(
           f"Total Monthly Expense ({chosen_m_label}):"
-          f" ₱{chosen_m['total']:,.2f}"
+          f" ₱{calc_m['total']:,.2f}"
       )
 
   # ==========================================
   # OPERATION 3: SPEND INC/DEC
   # ==========================================
-  elif menu.startswith("3."):
+  with st.container(border=True):
+    st.markdown(
+        '<span class="op-box-marker"></span>', unsafe_allow_html=True
+    )
     op_left, op_right = st.columns([3, 1])
     with op_left:
       st.subheader("3. Spend INC/DEC")
@@ -1597,13 +2132,12 @@ elif st.session_state.page == "tracker":
         hud_show_formula(3)
 
     st.markdown(
-        '<p style="text-align: justify; color: #9aa4b2; font-size: 0.92rem;'
-        ' margin-top: 2px; margin-bottom: 12px;">This feature compares monthly'
+        '<p class="op-desc">This feature compares monthly'
         " expenses in four categories: Food, Transportation, Bills, and"
         " Others. It uses <strong>vector subtraction</strong> to calculate"
         " spending differences, <strong>scalar multiplication</strong> to"
-        " determine percentage changes, and the <strong>Euclidean vector"
-        " norm</strong> to measure the actual peso shift. This helps users"
+        " determine percentage changes, and <strong>dot product</strong> with an"
+        " all-ones vector to find the peso difference. This helps users"
         " monitor their spending habits and identify increases or decreases in"
         " monthly expenses.</p>",
         unsafe_allow_html=True,
@@ -1676,45 +2210,31 @@ elif st.session_state.page == "tracker":
     if st.button("Compare Month A and Month B", type="primary"):
       result_vec = subtract_vectors(month_b_vec, month_a_vec)
 
-      total_spent_a = category_dot_product_total(month_a_vec)
-      if total_spent_a > 0:
-        decimal_result = 100.0 / total_spent_a
+      ones_a = [1.0] * len(month_a_vec)
+      ones_b = [1.0] * len(month_b_vec)
+      dot_a = round_money(dot_product(month_a_vec, ones_a))
+      dot_b = round_money(dot_product(month_b_vec, ones_b))
+      peso_diff = round_money(dot_b - dot_a)
+
+      if dot_a > 0:
+        decimal_result = 100.0 / dot_a
         pct_vec = scalar_multiply(result_vec, decimal_result)
-        overall_pct = round(
-            (
-                (category_dot_product_total(month_b_vec) - total_spent_a)
-                * decimal_result
-            ),
-            2,
-        )
+        overall_pct = round_money((dot_b - dot_a) * decimal_result)
       else:
         pct_vec = [0.0, 0.0, 0.0, 0.0]
         overall_pct = 0.0
-
-      norm_b = vector_norm(month_b_vec)
-      norm_a = vector_norm(month_a_vec)
-      actual_peso_diff = round(norm_b - norm_a, 2)
 
       st.write("### Comparison Results")
       st.write(f"**Month A Vector [F, T, B, O]:** {month_a_vec}")
       st.write(f"**Month B Vector [F, T, B, O]:** {month_b_vec}")
       st.write(f"**Result Vector (Month B - Month A):** {result_vec}")
 
-      if actual_peso_diff > 0:
-        st.error(
-            "**Actual Peso Difference (||Month B|| - ||Month A||):**"
-            f" +₱{actual_peso_diff:,.2f} Increase"
-        )
-      elif actual_peso_diff < 0:
-        st.success(
-            "**Actual Peso Difference (||Month B|| - ||Month A||):**"
-            f" -₱{abs(actual_peso_diff):,.2f} Decrease"
-        )
+      if peso_diff > 0:
+        st.error(f"**Peso Difference:** +₱{peso_diff:,.2f} Increase")
+      elif peso_diff < 0:
+        st.success(f"**Peso Difference:** -₱{abs(peso_diff):,.2f} Decrease")
       else:
-        st.info(
-            "**Actual Peso Difference (||Month B|| - ||Month A||):** ₱0.00 (No"
-            " Change)"
-        )
+        st.info("**Peso Difference:** ₱0.00 (No Change)")
 
       sign_overall = "+" if overall_pct > 0 else ""
       st.info(
