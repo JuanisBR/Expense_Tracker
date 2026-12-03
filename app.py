@@ -9,7 +9,6 @@ import streamlit as st
 from supabase import create_client
 
 
-# --- LOGO HELPER ---
 def get_logo_html(filename="LOGO.png", size=46):
   img_path = Path(__file__).parent / filename
   if not img_path.exists():
@@ -21,7 +20,6 @@ def get_logo_html(filename="LOGO.png", size=46):
   )
 
 
-# --- SUPABASE CONNECTION ---
 @st.cache_resource
 def init_supabase():
   url = st.secrets["SUPABASE_URL"]
@@ -125,7 +123,6 @@ def sync_to_db():
       st.session_state.carryover_notice = f"Could not save to cloud right now: {e}"
 
 
-# --- BACKEND LINEAR ALGEBRA FUNCTIONS ---
 def dot_product(v1, v2):
   return sum(a * b for a, b in zip(v1, v2))
 
@@ -149,7 +146,6 @@ def scalar_multiply(vec, scalar):
   return [round_money(x * scalar) for x in vec]
 
 
-# --- PAGE CONFIG & STYLING ---
 st.set_page_config(page_title="E.T - Expense Tracker", layout="centered")
 
 st.markdown(
@@ -679,7 +675,6 @@ CAT_COLORS = {
     "Others": "#ff375f",
 }
 
-# --- SESSION STATE INITIALIZATION ---
 if "logged_in" not in st.session_state:
   st.session_state.logged_in = False
 if "auth_username" not in st.session_state:
@@ -797,7 +792,6 @@ def get_current_cycle_finished_spent():
   )
 
 
-# --- HUD DIALOGS ---
 @st.dialog("Linear Algebra Formula")
 def hud_show_formula(action_num):
   st.info(
@@ -1241,9 +1235,6 @@ def hud_user_profile():
     st.write("Lauren Gillianne Closas")
 
 
-# ==========================================
-# PAGE 0: LOGIN / SIGN UP
-# ==========================================
 if not st.session_state.logged_in:
   logo_html = get_logo_html("LOGO.png", size=72)
   login_header_html = (
@@ -1366,9 +1357,6 @@ if not st.session_state.logged_in:
         except Exception as e:
           st.error(f"Sign up failed: {e}")
 
-# ==========================================
-# PAGE 1: PROFILE CREATION
-# ==========================================
 elif st.session_state.page == "profile":
   logo_html = get_logo_html("LOGO.png", size=54)
   profile_kicker_html = (
@@ -1423,9 +1411,6 @@ elif st.session_state.page == "profile":
       sync_to_db()
       st.rerun()
 
-# ==========================================
-# PAGE 2: MAIN EXPENSE TRACKER
-# ==========================================
 elif st.session_state.page == "tracker":
   with st.sidebar:
     sidebar_logo = get_logo_html("LOGO.png", size=56)
@@ -1479,19 +1464,24 @@ elif st.session_state.page == "tracker":
         with w_col:
           st.write(f"**Week {rec['week_num']}** - {rec['date_range']}")
           v = rec.get("vector") or [0, 0, 0, 0]
+          w_total = rec["total"]
+          food_color = CAT_COLORS["Food"]
+          trans_color = CAT_COLORS["Transportation"]
+          bills_color = CAT_COLORS["Bills"]
+          others_color = CAT_COLORS["Others"]
           saved_week_card_html = (
-              f'<div style="font-size: 0.84rem; color: #8e8e93; margin-bottom: 6px;">'
-              f'<div>Total: <strong style="color: #ffffff;">₱{rec[\'total\']:,.2f}</strong></div>'
-              f'<div style="display: grid; grid-template-columns: repeat(4, 1fr); text-align: center; background: #1c1c1e; border: 1px solid rgba(255, 255, 255, 0.08); border-radius: 10px; padding: 6px 2px; margin-top: 4px;">'
-              f'<div style="font-weight: 800; color: {CAT_COLORS[\'Food\']};">F</div>'
-              f'<div style="font-weight: 800; color: {CAT_COLORS[\'Transportation\']};">T</div>'
-              f'<div style="font-weight: 800; color: {CAT_COLORS[\'Bills\']};">B</div>'
-              f'<div style="font-weight: 800; color: {CAT_COLORS[\'Others\']};">O</div>'
+              '<div style="font-size: 0.84rem; color: #8e8e93; margin-bottom: 6px;">'
+              f'<div>Total: <strong style="color: #ffffff;">₱{w_total:,.2f}</strong></div>'
+              '<div style="display: grid; grid-template-columns: repeat(4, 1fr); text-align: center; background: #1c1c1e; border: 1px solid rgba(255, 255, 255, 0.08); border-radius: 10px; padding: 6px 2px; margin-top: 4px;">'
+              f'<div style="font-weight: 800; color: {food_color};">F</div>'
+              f'<div style="font-weight: 800; color: {trans_color};">T</div>'
+              f'<div style="font-weight: 800; color: {bills_color};">B</div>'
+              f'<div style="font-weight: 800; color: {others_color};">O</div>'
               f'<div style="color: #f5f5f7;">{v[0]}</div>'
               f'<div style="color: #f5f5f7;">{v[1]}</div>'
               f'<div style="color: #f5f5f7;">{v[2]}</div>'
               f'<div style="color: #f5f5f7;">{v[3]}</div>'
-              f"</div></div>"
+              "</div></div>"
           )
           st.markdown(saved_week_card_html, unsafe_allow_html=True)
         with w_del_col:
@@ -1933,9 +1923,6 @@ elif st.session_state.page == "tracker":
         "total": m_total,
     })
 
-  # ==========================================
-  # OPERATION 1: VIEW TOTAL EXPENSE
-  # ==========================================
   with st.container(border=True):
     st.markdown(
         '<span class="op-box-marker"></span>', unsafe_allow_html=True
@@ -1989,9 +1976,6 @@ elif st.session_state.page == "tracker":
       if idx < len(months_list) - 1:
         st.markdown("---")
 
-  # ==========================================
-  # OPERATION 2: TOTAL EXPENSE PER MONTH
-  # ==========================================
   with st.container(border=True):
     st.markdown(
         '<span class="op-box-marker"></span>', unsafe_allow_html=True
@@ -2042,9 +2026,6 @@ elif st.session_state.page == "tracker":
           f" ₱{calc_m['total']:,.2f}"
       )
 
-  # ==========================================
-  # OPERATION 3: SPEND INC/DEC
-  # ==========================================
   with st.container(border=True):
     st.markdown(
         '<span class="op-box-marker"></span>', unsafe_allow_html=True
