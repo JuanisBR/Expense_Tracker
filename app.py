@@ -244,45 +244,56 @@ st.markdown(
         color: inherit !important;
     }
 
-    /* --- DEFAULT / SUB-PAGE & DIALOG BUTTONS (dark pill) --- */
-    div.stButton > button {
-        background: #1c1c1e !important;
-        color: #f5f5f7 !important;
-        border: 1px solid rgba(255, 255, 255, 0.1) !important;
-        border-radius: 999px !important;
-        padding: 0.5rem 1rem !important;
-        font-weight: 600 !important;
-        width: 100%;
-        transition: all 0.18s ease !important;
-    }
-    div.stButton > button:hover:not(:disabled) {
-        background: #2c2c2e !important;
-        border-color: rgba(255, 255, 255, 0.28) !important;
-        transform: translateY(-1px) !important;
-    }
-    div.stButton > button:disabled {
-        background: #121214 !important;
-        color: #5a5a60 !important;
-        border-color: rgba(255, 255, 255, 0.05) !important;
-    }
-
-    /* --- PRIMARY GREEN BUTTONS (Login, Signup, Save) --- */
-    div.stButton > button[kind="primary"] {
+    /* --- ALL BUTTONS: PREVIOUS GREEN + HOVER & PRESS ANIMATION --- */
+    div.stButton > button,
+    div.stButton > button[kind="primary"],
+    .st-key-btn_add_expense button,
+    .st-key-btn_set_budget button,
+    .st-key-btn_finish_week button {
         background: linear-gradient(135deg, #30d158, #21c354) !important;
         color: #000000 !important;
         border: none !important;
         border-radius: 999px !important;
-        padding: 0.58rem 1.1rem !important;
+        padding: 0.58rem 1.05rem !important;
         font-weight: 800 !important;
         letter-spacing: 0.2px !important;
+        width: 100%;
+        box-shadow: 0 2px 10px rgba(48, 209, 88, 0.18) !important;
+        transition: transform 0.16s cubic-bezier(0.22, 1, 0.36, 1),
+                    box-shadow 0.2s ease,
+                    filter 0.16s ease !important;
     }
-    div.stButton > button[kind="primary"]:hover:not(:disabled) {
-        transform: scale(1.02) !important;
-        box-shadow: 0 6px 20px rgba(48, 209, 88, 0.35) !important;
+    div.stButton > button:hover:not(:disabled),
+    div.stButton > button[kind="primary"]:hover:not(:disabled),
+    .st-key-btn_add_expense button:hover:not(:disabled),
+    .st-key-btn_set_budget button:hover:not(:disabled),
+    .st-key-btn_finish_week button:hover:not(:disabled) {
+        background: linear-gradient(135deg, #3fe068, #2ad460) !important;
+        color: #000000 !important;
+        transform: translateY(-2px) scale(1.02) !important;
+        box-shadow: 0 8px 22px rgba(48, 209, 88, 0.38) !important;
+        filter: brightness(1.05) !important;
     }
-    div.stButton > button[kind="primary"]:disabled {
-        background: rgba(48, 209, 88, 0.14) !important;
-        color: #6c7585 !important;
+    div.stButton > button:active:not(:disabled),
+    div.stButton > button[kind="primary"]:active:not(:disabled),
+    .st-key-btn_add_expense button:active:not(:disabled),
+    .st-key-btn_set_budget button:active:not(:disabled),
+    .st-key-btn_finish_week button:active:not(:disabled) {
+        transform: translateY(1px) scale(0.96) !important;
+        box-shadow: 0 2px 8px rgba(48, 209, 88, 0.22) !important;
+        filter: brightness(0.95) !important;
+    }
+    div.stButton > button:disabled,
+    div.stButton > button[kind="primary"]:disabled,
+    .st-key-btn_add_expense button:disabled,
+    .st-key-btn_set_budget button:disabled,
+    .st-key-btn_finish_week button:disabled {
+        background: rgba(48, 209, 88, 0.16) !important;
+        color: #7c877f !important;
+        border: 1px solid rgba(48, 209, 88, 0.14) !important;
+        box-shadow: none !important;
+        transform: none !important;
+        opacity: 0.65 !important;
     }
 
     /* --- HEADER: CIRCULAR PROFILE BUTTON (top-right) --- */
@@ -300,16 +311,10 @@ st.markdown(
         min-height: 48px !important;
         padding: 0 !important;
         border-radius: 50% !important;
-        background: linear-gradient(135deg, #bf5af2, #0a84ff) !important;
-        border: 1px solid rgba(255, 255, 255, 0.18) !important;
-        color: #ffffff !important;
+        background: linear-gradient(135deg, #30d158, #21c354) !important;
+        color: #000000 !important;
         font-size: 1.15rem !important;
         font-weight: 800 !important;
-        box-shadow: none !important;
-    }
-    div[data-testid="stHorizontalBlock"]:has(.profile-btn-marker) div.stButton > button:hover:not(:disabled) {
-        filter: brightness(1.12) !important;
-        transform: scale(1.06) !important;
     }
     .app-kicker {
         font-size: 0.78rem;
@@ -345,24 +350,15 @@ st.markdown(
         min-height: 44px !important;
         padding: 0 22px !important;
         border-radius: 999px !important;
-        background: linear-gradient(135deg, #bf5af2, #0a84ff) !important;
-        border: 1px solid rgba(255, 255, 255, 0.18) !important;
-        color: #ffffff !important;
+        background: linear-gradient(135deg, #30d158, #21c354) !important;
+        color: #000000 !important;
         font-weight: 800 !important;
-        box-shadow: none !important;
         outline: none !important;
     }
     .st-key-btn_sidebar_profile button p,
     .st-key-btn_sidebar_profile button div {
-        color: #ffffff !important;
+        color: #000000 !important;
         font-weight: 800 !important;
-    }
-    .st-key-btn_sidebar_profile button:hover:not(:disabled),
-    section[data-testid="stSidebar"] div[data-testid="stVerticalBlock"] > div:has(.sidebar-profile-marker) + div div.stButton > button:hover:not(:disabled) {
-        background: linear-gradient(135deg, #bf5af2, #0a84ff) !important;
-        border: 1px solid rgba(255, 255, 255, 0.3) !important;
-        filter: brightness(1.12) !important;
-        transform: scale(1.03) !important;
     }
 
     /* --- OPERATION BOXES (each operation in its own card) --- */
@@ -378,13 +374,54 @@ st.markdown(
         margin-bottom: 14px !important;
     }
 
-    /* --- BUDGET RING CARD --- */
+    /* --- BUDGET RING CARD & ANIMATIONS --- */
+    @keyframes ringFillAnim {
+        from {
+            stroke-dashoffset: var(--ring-circ);
+        }
+        to {
+            stroke-dashoffset: var(--ring-offset);
+        }
+    }
+    @keyframes ringCapAnim {
+        from {
+            transform: rotate(0deg) translate(0px, -52px);
+        }
+        to {
+            transform: rotate(var(--cap-deg)) translate(0px, -52px);
+        }
+    }
+    @keyframes ringPulseRed {
+        0%, 100% {
+            filter: drop-shadow(0 0 2px rgba(255, 55, 95, 0.4));
+        }
+        50% {
+            filter: drop-shadow(0 0 8px rgba(255, 55, 95, 0.8));
+        }
+    }
+    .ring-progress {
+        animation: ringFillAnim 0.85s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+        transition: stroke 0.35s ease;
+    }
+    .ring-cap {
+        animation: ringCapAnim 0.85s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    }
+    .ring-full-red .ring-progress {
+        animation: ringFillAnim 0.85s cubic-bezier(0.22, 1, 0.36, 1) forwards,
+                   ringPulseRed 1.8s ease-in-out infinite 0.85s;
+    }
+
     .ring-card {
         background: #1c1c1e;
         border: 1px solid rgba(255, 255, 255, 0.07);
         border-radius: 28px;
         padding: 20px 22px 18px 22px;
         margin: 12px 0 14px 0;
+        transition: border-color 0.35s ease, box-shadow 0.35s ease;
+    }
+    .ring-card.ring-card-full {
+        border-color: rgba(255, 55, 95, 0.45);
+        box-shadow: 0 0 16px rgba(255, 55, 95, 0.12);
     }
     .ring-head {
         display: flex;
@@ -429,6 +466,7 @@ st.markdown(
         letter-spacing: -0.5px;
         line-height: 1.15;
         word-break: break-word;
+        transition: color 0.35s ease;
     }
     .ring-main-sub {
         font-size: 0.8rem;
@@ -503,59 +541,11 @@ st.markdown(
         margin-top: 6px;
     }
 
-    /* --- MAIN TRACKER ACTION BAR (pills) --- */
-    div:has(.main-action-marker) + div[data-testid="stHorizontalBlock"] div.stButton > button,
-    div:has(.main-action-marker) + div[data-testid="stHorizontalBlock"] div.stButton > button[kind="primary"] {
-        background: #1c1c1e !important;
-        color: #f5f5f7 !important;
-        border: 1px solid rgba(255, 255, 255, 0.1) !important;
-        border-radius: 999px !important;
-        padding: 0.6rem 0.8rem !important;
-        font-weight: 700 !important;
-        box-shadow: none !important;
-        transform: none !important;
-    }
-    div:has(.main-action-marker) + div[data-testid="stHorizontalBlock"] > div:first-child div.stButton > button:not(:disabled) {
-        background: linear-gradient(135deg, #30d158, #21c354) !important;
-        color: #000000 !important;
-        border: none !important;
-        font-weight: 800 !important;
-    }
-    div:has(.main-action-marker) + div[data-testid="stHorizontalBlock"] div.stButton > button:hover:not(:disabled) {
-        background: #2c2c2e !important;
-        border-color: rgba(255, 255, 255, 0.3) !important;
-        color: #ffffff !important;
-        transform: translateY(-1px) !important;
-    }
-    div:has(.main-action-marker) + div[data-testid="stHorizontalBlock"] > div:first-child div.stButton > button:hover:not(:disabled) {
-        background: linear-gradient(135deg, #3fe068, #2ad460) !important;
-        color: #000000 !important;
-        box-shadow: 0 6px 18px rgba(48, 209, 88, 0.35) !important;
-    }
-    div:has(.main-action-marker) + div[data-testid="stHorizontalBlock"] div.stButton > button:disabled {
-        background: #121214 !important;
-        color: #5a5a60 !important;
-        opacity: 0.6 !important;
-    }
-
-    div:has(.main-action-marker) + div[data-testid="stHorizontalBlock"] > div:not(:first-child) div.stButton > button:not(:disabled),
-    div:has(.main-action-marker) + div[data-testid="stHorizontalBlock"] > div:not(:first-child) div.stButton > button:hover:not(:disabled) {
-        color: #30d158 !important;
-        font-weight: 800 !important;
-    }
-
     /* --- WEEK BREAKDOWN CARDS IN VIEW TOTAL EXPENSE --- */
     div[data-testid="stHorizontalBlock"]:has(.week-box-marker) div.stButton > button {
-        background: #1c1c1e !important;
-        border: 1px solid rgba(255, 255, 255, 0.08) !important;
         border-radius: 18px !important;
         padding: 0.75rem 0.5rem !important;
-        font-weight: 700 !important;
         line-height: 1.4 !important;
-    }
-    div[data-testid="stHorizontalBlock"]:has(.week-box-marker) div.stButton > button:hover:not(:disabled) {
-        background: rgba(48, 209, 88, 0.12) !important;
-        border-color: #30d158 !important;
     }
 
     /* --- OPERATION DESCRIPTION CARD --- */
@@ -574,54 +564,24 @@ st.markdown(
         color: #f5f5f7 !important;
     }
 
-    /* --- SHOW FORMULA OUTLINED PILL BUTTON --- */
+    /* --- SHOW FORMULA PILL BUTTON --- */
     div[data-testid="stHorizontalBlock"]:has(.op-header-marker) div.stButton > button {
-        background: #1c1c1e !important;
-        color: #30d158 !important;
-        border: 1px solid rgba(255, 255, 255, 0.08) !important;
         border-radius: 999px !important;
         font-size: 0.85rem !important;
         padding: 0.38rem 0.75rem !important;
     }
-    div[data-testid="stHorizontalBlock"]:has(.op-header-marker) div.stButton > button:hover {
-        background: rgba(48, 209, 88, 0.15) !important;
-        color: #ffffff !important;
-    }
 
-    /* --- DIALOG TABS & DANGER LOGOUT BUTTON --- */
+    /* --- DIALOG TABS & LOGOUT BUTTON --- */
     div[role="dialog"] div[data-testid="stHorizontalBlock"] div.stButton > button {
-        background: rgba(255, 255, 255, 0.05) !important;
-        border: 1px solid rgba(255, 255, 255, 0.12) !important;
         border-radius: 999px !important;
         font-size: 0.9rem !important;
-    }
-    div[role="dialog"] div[data-testid="stHorizontalBlock"] div.stButton > button:hover {
-        background: rgba(48, 209, 88, 0.16) !important;
-        border-color: #30d158 !important;
-    }
-    div[role="dialog"] div:has(.logout-btn-marker) + div div.stButton > button {
-        background: rgba(255, 55, 95, 0.14) !important;
-        color: #ff6482 !important;
-        border: 1px solid rgba(255, 55, 95, 0.45) !important;
-        border-radius: 999px !important;
-    }
-    div[role="dialog"] div:has(.logout-btn-marker) + div div.stButton > button:hover {
-        background: #ff375f !important;
-        color: #ffffff !important;
-        border-color: #ff375f !important;
     }
 
     /* --- SIDEBAR DELETE ICON BUTTONS --- */
     section[data-testid="stSidebar"] div[data-testid="stHorizontalBlock"] div.stButton > button {
-        background: rgba(255, 55, 95, 0.1) !important;
-        border: 1px solid rgba(255, 55, 95, 0.25) !important;
         border-radius: 12px !important;
         padding: 0.25rem 0.35rem !important;
         font-size: 0.85rem !important;
-    }
-    section[data-testid="stSidebar"] div[data-testid="stHorizontalBlock"] div.stButton > button:hover {
-        background: rgba(255, 55, 95, 0.25) !important;
-        border-color: #ff375f !important;
     }
 
     /* --- MOBILE RESPONSIVE LAYOUT --- */
@@ -954,6 +914,16 @@ def hud_add_expense():
       value=0.0,
       step=10.0,
   )
+
+  clean_preview_price = round_money(exp_price)
+  if clean_preview_price > 0 and clean_preview_price > remaining_week:
+    over_week_amt = round_money(clean_preview_price - remaining_week)
+    st.warning(
+        f"⚠️ This expense is ₱{over_week_amt:,.2f} over your remaining weekly"
+        f" budget (₱{remaining_week:,.2f} left this week). Saving it will"
+        " push your weekly ring full or over."
+    )
+
   exp_cat = st.selectbox("Select its Category", CATEGORIES)
   exp_day_label = st.selectbox("Day of Week", list(day_options.keys()))
 
@@ -1387,7 +1357,15 @@ if not st.session_state.logged_in:
                 st.session_state.page = "profile"
               st.rerun()
         except Exception as e:
-          st.error(f"Login failed: {e}")
+          err_text = str(e)
+          if "10060" in err_text or "timed out" in err_text.lower():
+            st.error(
+                "Login timed out reaching Supabase. Check if your Supabase"
+                " project is paused or if your network/VPN is blocking the"
+                " connection."
+            )
+          else:
+            st.error(f"Login failed: {e}")
 
   with tab_signup:
     new_user = st.text_input("Choose a Username", key="signup_user").strip()
@@ -1630,18 +1608,21 @@ elif st.session_state.page == "tracker":
           total_monthly_budget - (finished_spent_this_month + total_weekly_spent)
       ),
   )
-  remaining_ratio = (
-      (remaining / total_weekly_budget) if total_weekly_budget > 0 else 0.0
+  spent_ratio = (
+      (total_weekly_spent / total_weekly_budget)
+      if total_weekly_budget > 0
+      else 0.0
   )
-  fill_pct = max(0.0, min(remaining_ratio * 100, 100.0))
+  fill_pct = max(0.0, min(spent_ratio * 100, 100.0))
+  is_full_or_over = has_weekly_budget and spent_ratio >= 1.0
 
   if not has_weekly_budget:
     bar_color = "rgba(255,255,255,0.2)"
     track_color = "rgba(255,255,255,0.08)"
-  elif remaining_ratio <= 0.20:
+  elif is_full_or_over or spent_ratio >= 0.80:
     bar_color = "#ff375f"
     track_color = "rgba(255,55,95,0.20)"
-  elif remaining_ratio <= 0.50:
+  elif spent_ratio >= 0.50:
     bar_color = "#ff9f0a"
     track_color = "rgba(255,159,10,0.20)"
   else:
@@ -1652,9 +1633,6 @@ elif st.session_state.page == "tracker":
   circumference = 2 * math.pi * radius
   dash_offset = circumference * (1 - (fill_pct / 100.0))
   progress_opacity = 1 if fill_pct > 0 else 0
-  cap_angle = (fill_pct / 100.0) * 2 * math.pi
-  cap_x = 75 + radius * math.sin(cap_angle)
-  cap_y = 75 - radius * math.cos(cap_angle)
   cap_deg = (fill_pct / 100.0) * 360
 
   # --- HEADER: BIG TITLE ---
@@ -1670,42 +1648,44 @@ elif st.session_state.page == "tracker":
   weekly_label = (
       f"₱{total_weekly_budget:,.2f}" if has_weekly_budget else "Not Set"
   )
-  spent_color = (
-      "#ff375f"
-      if has_weekly_budget and total_weekly_spent > total_weekly_budget
-      else "#ffffff"
-  )
+  spent_color = "#ff375f" if is_full_or_over else "#ffffff"
   remaining_label = f"₱{remaining:,.2f}" if has_weekly_budget else "₱0.00"
   remaining_color = bar_color if has_weekly_budget else "#8e8e93"
 
   ring_sub = (
       f"₱{total_weekly_spent:,.2f} spent of {weekly_label}"
+      f" ({fill_pct:.0f}% used)"
       if has_weekly_budget
       else "Set a weekly budget to start"
   )
+  card_extra_cls = " ring-card-full" if is_full_or_over else ""
+  svg_extra_cls = " ring-full-red" if is_full_or_over else ""
+
   ring_card_html = (
-      '<div class="ring-card">'
+      f'<div class="ring-card{card_extra_cls}">'
       '<div class="ring-head">'
       '<span class="ring-week">Budget Ring</span>'
       f'<span class="ring-dates">Week {current_week_num} • {date_range_label}</span>'
       "</div>"
       '<div class="ring-body">'
       '<div class="ring-wrap">'
-      '<svg width="150" height="150" viewBox="0 0 150 150">'
+      f'<svg class="{svg_extra_cls}" width="150" height="150" viewBox="0 0 150 150"'
+      f' style="--ring-circ: {circumference:.2f}; --ring-offset: {dash_offset:.2f}; --cap-deg: {cap_deg:.2f}deg;">'
       f'<circle cx="75" cy="75" r="{radius}" fill="none"'
       f' stroke="{track_color}" stroke-width="24" />'
-      f'<circle cx="75" cy="75" r="{radius}" fill="none" stroke="{bar_color}"'
+      f'<circle class="ring-progress" cx="75" cy="75" r="{radius}" fill="none" stroke="{bar_color}"'
       ' stroke-width="24"'
       f' stroke-dasharray="{circumference:.2f}"'
       f' stroke-dashoffset="{dash_offset:.2f}"'
       f' stroke-opacity="{progress_opacity}"'
       ' stroke-linecap="round" transform="rotate(-90 75 75)" />'
-      f'<g transform="translate({cap_x:.2f} {cap_y:.2f}) rotate({cap_deg:.2f})">'
+      '<g transform="translate(75 75)">'
+      '<g class="ring-cap">'
       f'<circle r="14" fill="{bar_color}" />'
       '<path d="M-6 0 H6 M1.5 -5.5 L6.5 0 L1.5 5.5" stroke="#000000"'
       ' stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"'
       ' fill="none" />'
-      "</g></svg>"
+      "</g></g></svg>"
       "</div>"
       '<div class="ring-main">'
       '<div class="ring-main-label">Remaining</div>'
@@ -1744,29 +1724,41 @@ elif st.session_state.page == "tracker":
         " deducted from your remaining monthly budget"
         f" (₱{remaining_monthly_now:,.2f} left this month)."
     )
+  elif total_weekly_spent == total_weekly_budget:
+    st.error(
+        f"⚠️ Weekly budget 100% used! (₱{total_weekly_spent:,.2f} /"
+        f" ₱{total_weekly_budget:,.2f}) — Any additional spending will deduct"
+        f" from your remaining monthly budget (₱{remaining_monthly_now:,.2f}"
+        " left this month)."
+    )
   else:
     st.success(
         f"Spent: ₱{total_weekly_spent:,.2f} / ₱{total_weekly_budget:,.2f}  |"
         f"  Remaining: ₱{remaining:,.2f}"
     )
 
-  st.markdown(
-      '<div class="main-action-marker" style="display: none;"></div>',
-      unsafe_allow_html=True,
-  )
   act_col1, act_col2, act_col3 = st.columns(3)
   with act_col1:
     if st.button(
         "+ Add Expense",
+        key="btn_add_expense",
         use_container_width=True,
         disabled=(not has_weekly_budget or remaining_monthly_now <= 0),
     ):
       hud_add_expense()
   with act_col2:
-    if st.button("Set Budget Per Week", use_container_width=True):
+    if st.button(
+        "Set Budget Per Week",
+        key="btn_set_budget",
+        use_container_width=True,
+    ):
       hud_set_budget()
   with act_col3:
-    if st.button("Finish Week", use_container_width=True):
+    if st.button(
+        "Finish Week",
+        key="btn_finish_week",
+        use_container_width=True,
+    ):
       date_str = (
           f"{start_date.strftime('%b %d')} - {end_date.strftime('%b %d, %Y')}"
       )
