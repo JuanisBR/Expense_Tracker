@@ -1,10 +1,24 @@
+import base64
 import datetime
 import hashlib
 import hmac
 import math
+from pathlib import Path
 import uuid
 import streamlit as st
 from supabase import create_client
+
+
+# --- LOGO HELPER ---
+def get_logo_html(filename="LOGO.png", size=46):
+  img_path = Path(__file__).parent / filename
+  if not img_path.exists():
+    return ""
+  b64 = base64.b64encode(img_path.read_bytes()).decode("utf-8")
+  return (
+      f'<img src="data:image/png;base64,{b64}" alt="Logo" '
+      f'style="width:{size}px;height:{size}px;object-fit:contain;border-radius:12px;flex-shrink:0;" />'
+  )
 
 
 # --- SUPABASE CONNECTION ---
@@ -244,7 +258,7 @@ st.markdown(
         color: inherit !important;
     }
 
-    /* --- ALL BUTTONS: PREVIOUS GREEN + HOVER & PRESS ANIMATION --- */
+    /* --- ALL BUTTONS: GREEN + HOVER & PRESS ANIMATION --- */
     div.stButton > button,
     div.stButton > button[kind="primary"],
     .st-key-btn_add_expense button,
@@ -331,7 +345,7 @@ st.markdown(
         color: #ffffff !important;
     }
 
-    /* --- SIDEBAR PROFILE BUTTON (pill, above E.T • Expense Record) --- */
+    /* --- SIDEBAR PROFILE BUTTON (small pill, below app name) --- */
     div[data-testid="stElementContainer"]:has(.sidebar-profile-marker),
     div.element-container:has(.sidebar-profile-marker) {
         display: none !important;
@@ -345,19 +359,21 @@ st.markdown(
     .st-key-btn_sidebar_profile button:active,
     section[data-testid="stSidebar"] div[data-testid="stVerticalBlock"] > div:has(.sidebar-profile-marker) + div div.stButton > button:active {
         width: auto !important;
-        min-width: 120px !important;
-        height: 44px !important;
-        min-height: 44px !important;
-        padding: 0 22px !important;
+        min-width: 88px !important;
+        height: 32px !important;
+        min-height: 32px !important;
+        padding: 0 14px !important;
         border-radius: 999px !important;
         background: linear-gradient(135deg, #30d158, #21c354) !important;
         color: #000000 !important;
+        font-size: 0.8rem !important;
         font-weight: 800 !important;
         outline: none !important;
     }
     .st-key-btn_sidebar_profile button p,
     .st-key-btn_sidebar_profile button div {
         color: #000000 !important;
+        font-size: 0.8rem !important;
         font-weight: 800 !important;
     }
 
@@ -1302,11 +1318,15 @@ def hud_user_profile():
 # PAGE 0: LOGIN / SIGN UP
 # ==========================================
 if not st.session_state.logged_in:
+  logo_html = get_logo_html("LOGO.png", size=72)
   st.markdown(
-      """
-      <div style="margin-bottom: 6px;">
-          <span style="font-size: 2.8rem; font-weight: 900; color: #30d158; letter-spacing: 1px;">E.T</span>
-          <span style="font-size: 1.2rem; font-weight: 600; color: #8e8e93; margin-left: 8px;">Expense Tracker</span>
+      f"""
+      <div style="display: flex; align-items: center; gap: 16px; margin-bottom: 8px;">
+          {logo_html}
+          <div>
+              <span style="font-size: 3.6rem; font-weight: 900; color: #30d158; letter-spacing: 1px; line-height: 1;">E.T</span>
+              <span style="font-size: 1.55rem; font-weight: 700; color: #8e8e93; margin-left: 10px;">Expense Tracker</span>
+          </div>
       </div>
       """,
       unsafe_allow_html=True,
@@ -1427,8 +1447,14 @@ if not st.session_state.logged_in:
 # PAGE 1: PROFILE CREATION
 # ==========================================
 elif st.session_state.page == "profile":
+  logo_html = get_logo_html("LOGO.png", size=54)
   st.markdown(
-      '<div class="app-kicker">E.T • EXPENSE TRACKER</div>',
+      f"""
+      <div style="display: flex; align-items: center; gap: 14px; margin-bottom: 4px;">
+          {logo_html}
+          <div class="app-kicker" style="font-size: 1.05rem; letter-spacing: 2px; margin-bottom: 0;">E.T • EXPENSE TRACKER</div>
+      </div>
+      """,
       unsafe_allow_html=True,
   )
   st.title("Create Your Profile")
@@ -1481,6 +1507,18 @@ elif st.session_state.page == "profile":
 # ==========================================
 elif st.session_state.page == "tracker":
   with st.sidebar:
+    sidebar_logo = get_logo_html("LOGO.png", size=56)
+    st.markdown(
+        f"""
+        <div style="display: flex; align-items: center; gap: 12px; margin-top: 4px; margin-bottom: 4px;">
+            {sidebar_logo}
+            <span style="font-size: 1.65rem; font-weight: 900; color: #30d158; letter-spacing: 0.3px; line-height: 1.08;">E.T • Expense Record</span>
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
+    st.caption(f"Account: @{st.session_state.auth_username}")
+
     st.markdown(
         '<div class="sidebar-profile-marker" style="display: none;"></div>',
         unsafe_allow_html=True,
@@ -1493,13 +1531,6 @@ elif st.session_state.page == "tracker":
       st.session_state.profile_view = "Info"
       st.session_state.profile_msg = None
       hud_user_profile()
-
-    st.markdown(
-        '<div style="font-size: 1.05rem; font-weight: 800; color: #30d158;'
-        ' margin-top: 8px; margin-bottom: 4px; letter-spacing: 0.5px;">E.T • Expense Record</div>',
-        unsafe_allow_html=True,
-    )
-    st.caption(f"Account: @{st.session_state.auth_username}")
 
     st.divider()
 
