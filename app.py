@@ -155,11 +155,6 @@ st.set_page_config(page_title="E.T - Expense Tracker", layout="centered")
 st.markdown(
     """
     <style>
-    /* =========================================================
-       DARK FITNESS THEME
-       bg #000000 | card #1c1c1e | card-2 #18181a | muted #8e8e93
-       green #30d158 | blue #0a84ff | purple #bf5af2 | pink #ff375f
-       ========================================================= */
     :root {
         color-scheme: dark !important;
     }
@@ -191,7 +186,6 @@ st.markdown(
         border-right: 1px solid rgba(255, 255, 255, 0.06);
     }
 
-    /* --- INPUTS --- */
     input, textarea, select,
     div[data-baseweb="input"] > div,
     div[data-baseweb="base-input"],
@@ -201,7 +195,6 @@ st.markdown(
         border-color: rgba(255, 255, 255, 0.1) !important;
         border-radius: 12px !important;
     }
-    /* --- HIDE DEFAULT PASSWORD EYE BUTTON --- */
     div[data-testid="stTextInput"] button {
         display: none !important;
     }
@@ -221,7 +214,6 @@ st.markdown(
         position: absolute !important;
     }
 
-    /* --- DIALOGS, EXPANDERS, ALERTS, TABS --- */
     div[role="dialog"] {
         background-color: #1c1c1e !important;
         color: #f5f5f7 !important;
@@ -252,13 +244,11 @@ st.markdown(
         background-color: rgba(255, 255, 255, 0.08) !important;
     }
 
-    /* --- BUTTON LABEL COLOR FIX (labels live inside <p>) --- */
     .stApp div.stButton > button p,
     .stApp div.stButton > button div {
         color: inherit !important;
     }
 
-    /* --- ALL BUTTONS: GREEN + HOVER & PRESS ANIMATION --- */
     div.stButton > button,
     div.stButton > button[kind="primary"],
     .st-key-btn_add_expense button,
@@ -310,7 +300,6 @@ st.markdown(
         opacity: 0.65 !important;
     }
 
-    /* --- HEADER: CIRCULAR PROFILE BUTTON (top-right) --- */
     div[data-testid="stElementContainer"]:has(.profile-btn-marker),
     div.element-container:has(.profile-btn-marker) {
         display: none !important;
@@ -345,7 +334,6 @@ st.markdown(
         color: #ffffff !important;
     }
 
-    /* --- SIDEBAR PROFILE BUTTON (small pill, below app name) --- */
     div[data-testid="stElementContainer"]:has(.sidebar-profile-marker),
     div.element-container:has(.sidebar-profile-marker) {
         display: none !important;
@@ -377,7 +365,6 @@ st.markdown(
         font-weight: 800 !important;
     }
 
-    /* --- OPERATION BOXES (each operation in its own card) --- */
     div[data-testid="stElementContainer"]:has(.op-box-marker),
     div.element-container:has(.op-box-marker) {
         display: none !important;
@@ -390,7 +377,6 @@ st.markdown(
         margin-bottom: 14px !important;
     }
 
-    /* --- BUDGET RING CARD & ANIMATIONS --- */
     @keyframes ringFillAnim {
         from {
             stroke-dashoffset: var(--ring-circ);
@@ -511,7 +497,6 @@ st.markdown(
         word-break: break-word;
     }
 
-    /* --- CATEGORY METRIC TILES --- */
     .cat-card {
         background: #1c1c1e;
         border: 1px solid rgba(255, 255, 255, 0.07);
@@ -557,14 +542,12 @@ st.markdown(
         margin-top: 6px;
     }
 
-    /* --- WEEK BREAKDOWN CARDS IN VIEW TOTAL EXPENSE --- */
     div[data-testid="stHorizontalBlock"]:has(.week-box-marker) div.stButton > button {
         border-radius: 18px !important;
         padding: 0.75rem 0.5rem !important;
         line-height: 1.4 !important;
     }
 
-    /* --- OPERATION DESCRIPTION CARD --- */
     .op-desc {
         text-align: justify;
         color: #8e8e93 !important;
@@ -580,27 +563,23 @@ st.markdown(
         color: #f5f5f7 !important;
     }
 
-    /* --- SHOW FORMULA PILL BUTTON --- */
     div[data-testid="stHorizontalBlock"]:has(.op-header-marker) div.stButton > button {
         border-radius: 999px !important;
         font-size: 0.85rem !important;
         padding: 0.38rem 0.75rem !important;
     }
 
-    /* --- DIALOG TABS & LOGOUT BUTTON --- */
     div[role="dialog"] div[data-testid="stHorizontalBlock"] div.stButton > button {
         border-radius: 999px !important;
         font-size: 0.9rem !important;
     }
 
-    /* --- SIDEBAR DELETE ICON BUTTONS --- */
     section[data-testid="stSidebar"] div[data-testid="stHorizontalBlock"] div.stButton > button {
         border-radius: 12px !important;
         padding: 0.25rem 0.35rem !important;
         font-size: 0.85rem !important;
     }
 
-    /* --- MOBILE RESPONSIVE LAYOUT --- */
     @media (max-width: 768px) {
         .block-container {
             padding-top: 2.8rem !important;
@@ -1247,66 +1226,14 @@ def hud_user_profile():
     cards_html = ""
     for name, url in members:
       if url:
-        btn_html = f"""
-          <a href="{url}" target="_blank" style="
-              display: inline-flex;
-              align-items: center;
-              justify-content: center;
-              background: rgba(255, 255, 255, 0.08);
-              border: 1px solid rgba(255, 255, 255, 0.15);
-              border-radius: 6px;
-              padding: 4px 6px;
-              text-decoration: none;
-              flex-shrink: 0;
-          " title="View LinkedIn">
-              {linkedin_svg}
-          </a>
-        """
+        btn_html = f"""<a href="{url}" target="_blank" style="display: inline-flex; align-items: center; justify-content: center; background: rgba(255, 255, 255, 0.08); border: 1px solid rgba(255, 255, 255, 0.15); border-radius: 6px; padding: 4px 6px; text-decoration: none; flex-shrink: 0;" title="View LinkedIn">{linkedin_svg}</a>"""
       else:
-        btn_html = f"""
-          <span style="
-              display: inline-flex;
-              align-items: center;
-              justify-content: center;
-              background: rgba(255, 255, 255, 0.03);
-              border: 1px solid rgba(255, 255, 255, 0.08);
-              border-radius: 6px;
-              padding: 4px 6px;
-              opacity: 0.35;
-              flex-shrink: 0;
-          " title="No LinkedIn link added yet">
-              {linkedin_svg}
-          </span>
-        """
+        btn_html = f"""<span style="display: inline-flex; align-items: center; justify-content: center; background: rgba(255, 255, 255, 0.03); border: 1px solid rgba(255, 255, 255, 0.08); border-radius: 6px; padding: 4px 6px; opacity: 0.35; flex-shrink: 0;" title="No LinkedIn link added yet">{linkedin_svg}</span>"""
 
-      cards_html += f"""
-        <div style="
-            display: flex;
-            align-items: center;
-            justify-content: space-between;
-            gap: 6px;
-            background: #18181a;
-            border: 1px solid rgba(255, 255, 255, 0.08);
-            border-radius: 12px;
-            padding: 8px 10px;
-        ">
-            <span style="font-size: 0.88rem;">{name}</span>
-            {btn_html}
-        </div>
-      """
+      cards_html += f"""<div style="display: flex; align-items: center; justify-content: space-between; gap: 6px; background: #18181a; border: 1px solid rgba(255, 255, 255, 0.08); border-radius: 12px; padding: 8px 10px;"><span style="font-size: 0.88rem;">{name}</span>{btn_html}</div>"""
 
     st.markdown(
-        f"""
-        <div style="
-            display: grid;
-            grid-template-columns: repeat(2, 1fr);
-            gap: 8px;
-            margin-top: 4px;
-            margin-bottom: 10px;
-        ">
-            {cards_html}
-        </div>
-        """,
+        f"""<div style="display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; margin-top: 4px; margin-bottom: 10px;">{cards_html}</div>""",
         unsafe_allow_html=True,
     )
 
@@ -1319,18 +1246,14 @@ def hud_user_profile():
 # ==========================================
 if not st.session_state.logged_in:
   logo_html = get_logo_html("LOGO.png", size=72)
-  st.markdown(
-      f"""
-      <div style="display: flex; align-items: center; gap: 16px; margin-bottom: 8px;">
-          {logo_html}
-          <div>
-              <span style="font-size: 3.6rem; font-weight: 900; color: #30d158; letter-spacing: 1px; line-height: 1;">E.T</span>
-              <span style="font-size: 1.55rem; font-weight: 700; color: #8e8e93; margin-left: 10px;">Expense Tracker</span>
-          </div>
-      </div>
-      """,
-      unsafe_allow_html=True,
+  login_header_html = (
+      f'<div style="display: flex; align-items: center; gap: 16px; margin-bottom: 8px;">'
+      f"{logo_html}"
+      f'<div><span style="font-size: 3.6rem; font-weight: 900; color: #30d158; letter-spacing: 1px; line-height: 1;">E.T</span>'
+      f'<span style="font-size: 1.55rem; font-weight: 700; color: #8e8e93; margin-left: 10px;">Expense Tracker</span></div>'
+      f"</div>"
   )
+  st.markdown(login_header_html, unsafe_allow_html=True)
   st.write("Log in or create an account to save your records across sessions.")
 
   tab_login, tab_signup = st.tabs(["Log In", "Sign Up"])
@@ -1448,15 +1371,13 @@ if not st.session_state.logged_in:
 # ==========================================
 elif st.session_state.page == "profile":
   logo_html = get_logo_html("LOGO.png", size=54)
-  st.markdown(
-      f"""
-      <div style="display: flex; align-items: center; gap: 14px; margin-bottom: 4px;">
-          {logo_html}
-          <div class="app-kicker" style="font-size: 1.05rem; letter-spacing: 2px; margin-bottom: 0;">E.T • EXPENSE TRACKER</div>
-      </div>
-      """,
-      unsafe_allow_html=True,
+  profile_kicker_html = (
+      f'<div style="display: flex; align-items: center; gap: 14px; margin-bottom: 4px;">'
+      f"{logo_html}"
+      f'<div class="app-kicker" style="font-size: 1.05rem; letter-spacing: 2px; margin-bottom: 0;">E.T • EXPENSE TRACKER</div>'
+      f"</div>"
   )
+  st.markdown(profile_kicker_html, unsafe_allow_html=True)
   st.title("Create Your Profile")
   st.write(
       f"Signed in as **{st.session_state.auth_username}**. Set up your details"
@@ -1508,15 +1429,13 @@ elif st.session_state.page == "profile":
 elif st.session_state.page == "tracker":
   with st.sidebar:
     sidebar_logo = get_logo_html("LOGO.png", size=56)
-    st.markdown(
-        f"""
-        <div style="display: flex; align-items: center; gap: 12px; margin-top: 4px; margin-bottom: 4px;">
-            {sidebar_logo}
-            <span style="font-size: 1.65rem; font-weight: 900; color: #30d158; letter-spacing: 0.3px; line-height: 1.08;">E.T • Expense Record</span>
-        </div>
-        """,
-        unsafe_allow_html=True,
+    sidebar_header_html = (
+        f'<div style="display: flex; align-items: center; gap: 12px; margin-top: 4px; margin-bottom: 4px;">'
+        f"{sidebar_logo}"
+        f'<span style="font-size: 1.65rem; font-weight: 900; color: #30d158; letter-spacing: 0.3px; line-height: 1.08;">E.T • Expense Record</span>'
+        f"</div>"
     )
+    st.markdown(sidebar_header_html, unsafe_allow_html=True)
     st.caption(f"Account: @{st.session_state.auth_username}")
 
     st.markdown(
@@ -1560,33 +1479,21 @@ elif st.session_state.page == "tracker":
         with w_col:
           st.write(f"**Week {rec['week_num']}** - {rec['date_range']}")
           v = rec.get("vector") or [0, 0, 0, 0]
-          st.markdown(
-              f"""
-              <div style="font-size: 0.84rem; color: #8e8e93; margin-bottom: 6px;">
-                  <div>Total: <strong style="color: #ffffff;">₱{rec['total']:,.2f}</strong></div>
-                  <div style="
-                      display: grid;
-                      grid-template-columns: repeat(4, 1fr);
-                      text-align: center;
-                      background: #1c1c1e;
-                      border: 1px solid rgba(255, 255, 255, 0.08);
-                      border-radius: 10px;
-                      padding: 6px 2px;
-                      margin-top: 4px;
-                  ">
-                      <div style="font-weight: 800; color: {CAT_COLORS['Food']};">F</div>
-                      <div style="font-weight: 800; color: {CAT_COLORS['Transportation']};">T</div>
-                      <div style="font-weight: 800; color: {CAT_COLORS['Bills']};">B</div>
-                      <div style="font-weight: 800; color: {CAT_COLORS['Others']};">O</div>
-                      <div style="color: #f5f5f7;">{v[0]}</div>
-                      <div style="color: #f5f5f7;">{v[1]}</div>
-                      <div style="color: #f5f5f7;">{v[2]}</div>
-                      <div style="color: #f5f5f7;">{v[3]}</div>
-                  </div>
-              </div>
-              """,
-              unsafe_allow_html=True,
+          saved_week_card_html = (
+              f'<div style="font-size: 0.84rem; color: #8e8e93; margin-bottom: 6px;">'
+              f'<div>Total: <strong style="color: #ffffff;">₱{rec[\'total\']:,.2f}</strong></div>'
+              f'<div style="display: grid; grid-template-columns: repeat(4, 1fr); text-align: center; background: #1c1c1e; border: 1px solid rgba(255, 255, 255, 0.08); border-radius: 10px; padding: 6px 2px; margin-top: 4px;">'
+              f'<div style="font-weight: 800; color: {CAT_COLORS[\'Food\']};">F</div>'
+              f'<div style="font-weight: 800; color: {CAT_COLORS[\'Transportation\']};">T</div>'
+              f'<div style="font-weight: 800; color: {CAT_COLORS[\'Bills\']};">B</div>'
+              f'<div style="font-weight: 800; color: {CAT_COLORS[\'Others\']};">O</div>'
+              f'<div style="color: #f5f5f7;">{v[0]}</div>'
+              f'<div style="color: #f5f5f7;">{v[1]}</div>'
+              f'<div style="color: #f5f5f7;">{v[2]}</div>'
+              f'<div style="color: #f5f5f7;">{v[3]}</div>'
+              f"</div></div>"
           )
+          st.markdown(saved_week_card_html, unsafe_allow_html=True)
         with w_del_col:
           if st.button(
               "🗑️", key=f"saved_week_del_{w_idx}", help="Delete recorded week"
@@ -1666,13 +1573,11 @@ elif st.session_state.page == "tracker":
   progress_opacity = 1 if fill_pct > 0 else 0
   cap_deg = (fill_pct / 100.0) * 360
 
-  # --- HEADER: BIG TITLE ---
   st.markdown(
       '<div class="app-title">Summary</div>',
       unsafe_allow_html=True,
   )
 
-  # --- BUDGET RING CARD ---
   date_range_label = (
       f"{start_date.strftime('%b %d')} - {end_date.strftime('%b %d, %Y')}"
   )
