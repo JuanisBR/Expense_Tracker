@@ -710,6 +710,8 @@ if "profile_msg" not in st.session_state:
   st.session_state.profile_msg = None
 if "editing_expense_id" not in st.session_state:
   st.session_state.editing_expense_id = None
+if "confirm_delete_expense_key" not in st.session_state:
+  st.session_state.confirm_delete_expense_key = None
 if "confirm_delete_week_idx" not in st.session_state:
   st.session_state.confirm_delete_week_idx = None
 
@@ -735,6 +737,7 @@ def delete_active_expense(entry_idx):
     removed = st.session_state.active_entries.pop(entry_idx)
     if st.session_state.editing_expense_id == removed.get("id"):
       st.session_state.editing_expense_id = None
+    st.session_state.confirm_delete_expense_key = None
     rebuild_active_cat_vectors()
     sync_to_db()
 
@@ -760,26 +763,29 @@ def update_active_expense(
 def delete_saved_week(week_idx):
   if 0 <= week_idx < len(st.session_state.saved_weeks):
     deleted_week = st.session_state.saved_weeks.pop(week_idx)
+    deleted_start = deleted_week.get("start_date")
+    if isinstance(deleted_start, str):
+      deleted_start = datetime.date.fromisoformat(deleted_start)
+
+    if isinstance(deleted_start, datetime.date):
+      cur_start = deleted_start
+      for w in st.session_state.saved_weeks[week_idx:]:
+        w["start_date"] = cur_start
+        end_d = cur_start + datetime.timedelta(days=6)
+        w["date_range"] = (
+            f"{cur_start.strftime('%b %d')} - {end_d.strftime('%b %d, %Y')}"
+        )
+        cur_start = cur_start + datetime.timedelta(days=7)
+      st.session_state.week_start_date = cur_start
+
     for i, w in enumerate(st.session_state.saved_weeks, start=1):
       w["week_num"] = i
 
     st.session_state.week_counter = len(st.session_state.saved_weeks) + 1
-    deleted_start = deleted_week.get("start_date")
-    if isinstance(deleted_start, str):
-      deleted_start = datetime.date.fromisoformat(deleted_start)
-    if week_idx == len(st.session_state.saved_weeks) and isinstance(
-        deleted_start, datetime.date
-    ):
-      st.session_state.week_start_date = deleted_start
-    elif st.session_state.saved_weeks:
-      last_start = st.session_state.saved_weeks[-1]["start_date"]
-      if isinstance(last_start, str):
-        last_start = datetime.date.fromisoformat(last_start)
-      st.session_state.week_start_date = last_start + datetime.timedelta(days=7)
-
     st.session_state.confirm_delete_week_idx = None
     st.session_state.carryover_notice = (
-        "Deleted a recorded week and updated your monthly spent total."
+        "Deleted a recorded week and updated week dates and monthly spent"
+        " total."
     )
     sync_to_db()
 
@@ -908,7 +914,7 @@ def hud_add_expense():
   if clean_preview_price > 0 and clean_preview_price > remaining_week:
     over_week_amt = round_money(clean_preview_price - remaining_week)
     st.warning(
-        f"⚠️ This expense is ₱{over_week_amt:,.2f} over your remaining weekly"
+        f"This expense is ₱{over_week_amt:,.2f} over your remaining weekly"
         f" budget (₱{remaining_week:,.2f} left this week). Saving it will"
         " push your weekly ring full or over."
     )
@@ -1412,6 +1418,32 @@ elif st.session_state.page == "profile":
       st.rerun()
 
 elif st.session_state.page == "tracker":
+  total_monthly_budget = round_money(st.session_state.monthly_budget)
+  finished_spent_this_month = get_current_cycle_finished_spent()
+  max_weekly_from_month = max(
+      0.0, round_money(total_monthly_budget - finished_spent_this_month)
+  )
+  has_weekly_budget = (
+      st.session_state.weekly_budget_set
+      and st.session_state.weekly_budget > 0
+      and max_weekly_from_month > 0
+  )
+  total_weekly_budget = (
+      min(round_money(st.session_state.weekly_budget), max_weekly_from_month)
+      if has_weekly_budget
+      else 0.0
+  )
+  st.session_state.weekly_budget = total_weekly_budget
+  if not has_weekly_budget:
+    st.session_state.weekly_budget_set = False
+
+  start_date = st.session_state.week_start_date
+  end_date = start_date + datetime.timedelta(days=6)
+  current_week_num = st.session_state.week_counter
+
+  current_week_vec = compute_weekly_vector(st.session_state.active_cat_vectors)
+  total_weekly_spent = category_dot_product_total(current_week_vec)
+
   with st.sidebar:
     sidebar_logo = get_logo_html("LOGO.png", size=56)
     sidebar_header_html = (
@@ -1443,6 +1475,7 @@ elif st.session_state.page == "tracker":
       st.caption("No expenses logged this week yet.")
     else:
       for idx, item in enumerate(st.session_state.active_entries):
+        confirm_key = f"sidebar_{item.get('id') or idx}"
         rec_col, del_col = st.columns([4, 1])
         with rec_col:
           st.write(
@@ -1451,8 +1484,20 @@ elif st.session_state.page == "tracker":
           )
         with del_col:
           if st.button("🗑️", key=f"sidebar_del_{idx}", help="Delete expense"):
-            delete_active_expense(idx)
+            st.session_state.confirm_delete_expense_key = confirm_key
             st.rerun()
+
+        if st.session_state.confirm_delete_expense_key == confirm_key:
+          st.caption(f"Delete '{item['name']}'?")
+          c_yes, c_no = st.columns(2)
+          with c_yes:
+            if st.button("Yes", key=f"sidebar_del_yes_{idx}"):
+              delete_active_expense(idx)
+              st.rerun()
+          with c_no:
+            if st.button("No", key=f"sidebar_del_no_{idx}"):
+              st.session_state.confirm_delete_expense_key = None
+              st.rerun()
 
     st.divider()
     st.subheader("Finished Weeks")
@@ -1502,32 +1547,6 @@ elif st.session_state.page == "tracker":
             if st.button("No", key=f"confirm_del_no_{w_idx}"):
               st.session_state.confirm_delete_week_idx = None
               st.rerun()
-
-  total_monthly_budget = round_money(st.session_state.monthly_budget)
-  finished_spent_this_month = get_current_cycle_finished_spent()
-  max_weekly_from_month = max(
-      0.0, round_money(total_monthly_budget - finished_spent_this_month)
-  )
-  has_weekly_budget = (
-      st.session_state.weekly_budget_set
-      and st.session_state.weekly_budget > 0
-      and max_weekly_from_month > 0
-  )
-  total_weekly_budget = (
-      min(round_money(st.session_state.weekly_budget), max_weekly_from_month)
-      if has_weekly_budget
-      else 0.0
-  )
-  st.session_state.weekly_budget = total_weekly_budget
-  if not has_weekly_budget:
-    st.session_state.weekly_budget_set = False
-
-  start_date = st.session_state.week_start_date
-  end_date = start_date + datetime.timedelta(days=6)
-  current_week_num = st.session_state.week_counter
-
-  current_week_vec = compute_weekly_vector(st.session_state.active_cat_vectors)
-  total_weekly_spent = category_dot_product_total(current_week_vec)
 
   remaining = round_money(total_weekly_budget - total_weekly_spent)
   remaining_monthly_now = max(
@@ -1639,21 +1658,21 @@ elif st.session_state.page == "tracker":
 
   if not has_weekly_budget:
     st.warning(
-        "⚠️ Set your weekly budget first using 'Set Budget Per Week' before"
-        " adding expenses."
+        "Set your weekly budget first using 'Set Budget Per Week' before adding"
+        " expenses."
     )
   elif total_weekly_spent > total_weekly_budget:
     over_amt = round_money(total_weekly_spent - total_weekly_budget)
     st.error(
-        f"⚠️ Overspent this week by ₱{over_amt:,.2f}! (₱{total_weekly_spent:,.2f}"
+        f"Overspent this week by ₱{over_amt:,.2f}! (₱{total_weekly_spent:,.2f}"
         f" / ₱{total_weekly_budget:,.2f}) - The ₱{over_amt:,.2f} excess is"
         " deducted from your remaining monthly budget"
         f" (₱{remaining_monthly_now:,.2f} left this month)."
     )
   elif total_weekly_spent == total_weekly_budget:
     st.error(
-        f"⚠️ Weekly budget 100% used! (₱{total_weekly_spent:,.2f} /"
-        f" ₱{total_weekly_budget:,.2f}) — Any additional spending will deduct"
+        f"Weekly budget 100% used! (₱{total_weekly_spent:,.2f} /"
+        f" ₱{total_weekly_budget:,.2f}) - Any additional spending will deduct"
         f" from your remaining monthly budget (₱{remaining_monthly_now:,.2f}"
         " left this month)."
     )
@@ -1744,6 +1763,7 @@ elif st.session_state.page == "tracker":
       st.session_state.active_cat_vectors = {c: [] for c in CATEGORIES}
       st.session_state.active_entries = []
       st.session_state.editing_expense_id = None
+      st.session_state.confirm_delete_expense_key = None
       st.session_state.confirm_delete_week_idx = None
       sync_to_db()
       st.rerun()
@@ -1799,6 +1819,7 @@ elif st.session_state.page == "tracker":
           continue
 
         entry_id = item.get("id")
+        confirm_main_key = f"main_{entry_id or idx}"
         exp_col, edit_col, btn_col = st.columns([4, 1, 1])
         with exp_col:
           st.write(
@@ -1808,11 +1829,24 @@ elif st.session_state.page == "tracker":
         with edit_col:
           if st.button("✏️ Edit", key=f"main_edit_{entry_id or idx}"):
             st.session_state.editing_expense_id = entry_id
+            st.session_state.confirm_delete_expense_key = None
             st.rerun()
         with btn_col:
           if st.button("🗑️ Del", key=f"main_del_{entry_id or idx}"):
-            delete_active_expense(idx)
+            st.session_state.confirm_delete_expense_key = confirm_main_key
             st.rerun()
+
+        if st.session_state.confirm_delete_expense_key == confirm_main_key:
+          st.caption(f"Delete '{item['name']}' (₱{item['price']:,.2f})?")
+          d_yes, d_no = st.columns(2)
+          with d_yes:
+            if st.button("Yes, Delete", key=f"main_del_yes_{entry_id or idx}"):
+              delete_active_expense(idx)
+              st.rerun()
+          with d_no:
+            if st.button("Cancel", key=f"main_del_no_{entry_id or idx}"):
+              st.session_state.confirm_delete_expense_key = None
+              st.rerun()
 
         if st.session_state.editing_expense_id == entry_id:
           day_opts = {}
@@ -1844,6 +1878,19 @@ elif st.session_state.page == "tracker":
               step=10.0,
               key=f"edit_price_{entry_id or idx}",
           )
+          if has_weekly_budget and round_money(edit_price) > 0:
+            projected_week_spent = round_money(
+                other_spent + round_money(edit_price)
+            )
+            if projected_week_spent > total_weekly_budget:
+              over_edit_amt = round_money(
+                  projected_week_spent - total_weekly_budget
+              )
+              st.warning(
+                  f"This price puts weekly spending ₱{over_edit_amt:,.2f} over"
+                  f" your ₱{total_weekly_budget:,.2f} weekly budget."
+              )
+
           edit_cat = st.selectbox(
               "Edit Category",
               CATEGORIES,
