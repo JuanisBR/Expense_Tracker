@@ -1,4 +1,5 @@
 import base64
+import calendar
 import datetime
 import hashlib
 import hmac
@@ -76,6 +77,7 @@ def serialize_tracker_data():
       "active_cat_vectors": st.session_state.active_cat_vectors,
       "active_entries": st.session_state.active_entries,
       "saved_weeks": saved_weeks_serializable,
+      "cat_names": st.session_state.get("cat_names") or dict(DEFAULT_CAT_NAMES),
   }
 
 
@@ -99,6 +101,12 @@ def load_tracker_data(data):
   start_str = data.get("week_start_date") or "2026-11-23"
   st.session_state.week_start_date = datetime.date.fromisoformat(start_str)
   st.session_state.week_counter = max(1, int(data.get("week_counter") or 1))
+
+  raw_names = data.get("cat_names") or {}
+  st.session_state.cat_names = {
+      c: ((raw_names.get(c) or c).strip() or c) for c in CATEGORIES
+  }
+  st.session_state.cat_names["Others"] = "Others"
 
   raw_vecs = data.get("active_cat_vectors") or {}
   st.session_state.active_cat_vectors = {
@@ -124,6 +132,7 @@ def load_tracker_data(data):
     ]
     w_copy["entries"] = list(w_copy.get("entries") or [])
     w_copy["total"] = round_money(w_copy.get("total") or 0.0)
+    w_copy["days"] = int(w_copy.get("days") or 7)
     loaded_weeks.append(w_copy)
   st.session_state.saved_weeks = loaded_weeks
 
@@ -160,6 +169,71 @@ def subtract_vectors(v1, v2):
 
 def scalar_multiply(vec, scalar):
   return [round_money(x * scalar) for x in vec]
+
+
+# ---------------------------------------------------------------------------
+# Category naming + period (5-week) helpers
+# ---------------------------------------------------------------------------
+
+
+def compute_cat_codes(names):
+  codes = {"Others": "O"}
+  used = {"O"}
+  for key in CATEGORIES[:-1]:
+    name = names.get(key) or key
+    letters = [ch.upper() for ch in name if ch.isalpha()]
+    letters += [ch for ch in key.upper() if ch.isalpha()]
+    pick = next((ch for ch in letters if ch not in used), None)
+    if pick is None:
+      pick = next(ch for ch in "ABCDEFGHIJKLMNOPQRSTUVWXYZ" if ch not in used)
+    codes[key] = pick
+    used.add(pick)
+  return codes
+
+
+def refresh_category_display():
+  names = st.session_state.get("cat_names") or {}
+  for c in CATEGORIES:
+    CAT_LABELS[c] = (names.get(c) or c).strip() or c
+  CAT_LABELS["Others"] = "Others"
+  CAT_CODES.update(compute_cat_codes(CAT_LABELS))
+
+
+def cat_label(c):
+  return CAT_LABELS.get(c, c)
+
+
+def code_vec_str():
+  return "[" + ", ".join(CAT_CODES[c] for c in CATEGORIES) + "]"
+
+
+def period_length_days(period_start):
+  dim = calendar.monthrange(period_start.year, period_start.month)[1]
+  return 31 if dim >= 31 else 30
+
+
+def week_span_days(pos, period_start):
+  if pos < WEEKS_PER_PERIOD - 1:
+    return 7
+  return period_length_days(period_start) - 7 * (WEEKS_PER_PERIOD - 1)
+
+
+def get_current_period_start():
+  idx = (
+      (st.session_state.week_counter - 1) // WEEKS_PER_PERIOD
+  ) * WEEKS_PER_PERIOD
+  if idx < len(st.session_state.saved_weeks):
+    s = st.session_state.saved_weeks[idx].get("start_date")
+    if isinstance(s, str):
+      s = datetime.date.fromisoformat(s)
+    if isinstance(s, datetime.date):
+      return s
+  return st.session_state.week_start_date
+
+
+def get_current_week_span():
+  pos = (st.session_state.week_counter - 1) % WEEKS_PER_PERIOD
+  return week_span_days(pos, get_current_period_start())
 
 
 st.set_page_config(page_title="E.T - Expense Tracker", layout="centered")
@@ -575,6 +649,13 @@ st.markdown(
         color: #f5f5f7 !important;
     }
 
+    div[data-testid="stElementContainer"]:has(.op-header-marker),
+    div.element-container:has(.op-header-marker) {
+        display: none !important;
+    }
+    div[data-testid="stHorizontalBlock"]:has(.op-header-marker) {
+        align-items: center !important;
+    }
     div[data-testid="stHorizontalBlock"]:has(.op-header-marker) div.stButton > button {
         border-radius: 999px !important;
         font-size: 0.85rem !important;
@@ -630,12 +711,18 @@ st.markdown(
             flex-wrap: nowrap !important;
         }
         div[data-testid="stHorizontalBlock"]:has(.op-header-marker) > div:first-child {
-            width: 65% !important;
-            flex: 1 1 65% !important;
+            width: 34% !important;
+            flex: 1 1 34% !important;
+            min-width: 0 !important;
         }
-        div[data-testid="stHorizontalBlock"]:has(.op-header-marker) > div:last-child {
-            width: 35% !important;
-            flex: 1 1 35% !important;
+        div[data-testid="stHorizontalBlock"]:has(.op-header-marker) > div:not(:first-child) {
+            width: 33% !important;
+            flex: 1 1 33% !important;
+            min-width: 0 !important;
+        }
+        div[data-testid="stHorizontalBlock"]:has(.op-header-marker) div.stButton > button {
+            font-size: 0.72rem !important;
+            padding: 0.38rem 0.3rem !important;
         }
         .ring-card {
             padding: 16px 16px 14px 16px;
@@ -677,19 +764,26 @@ st.markdown(
     unsafe_allow_html=True,
 )
 
+# Internal category keys never change; the user can rename the first three
+# (display labels only) while the 4th always stays "Others".
 CATEGORIES = ["Food", "Transportation", "Bills", "Others"]
+DEFAULT_CAT_NAMES = {c: c for c in CATEGORIES}
 CAT_CODES = {
     "Food": "F",
     "Transportation": "T",
     "Bills": "B",
     "Others": "O",
 }
+CAT_LABELS = dict(DEFAULT_CAT_NAMES)
 CAT_COLORS = {
     "Food": "#30d158",
     "Transportation": "#0a84ff",
     "Bills": "#bf5af2",
     "Others": "#ff375f",
 }
+
+# 4 full weeks (28 days) + a partial week 5 that covers the leftover 2-3 days.
+WEEKS_PER_PERIOD = 5
 
 if "logged_in" not in st.session_state:
   st.session_state.logged_in = False
@@ -713,6 +807,8 @@ if "week_start_date" not in st.session_state:
   st.session_state.week_start_date = datetime.date(2026, 11, 23)
 if "week_counter" not in st.session_state:
   st.session_state.week_counter = 1
+if "cat_names" not in st.session_state:
+  st.session_state.cat_names = dict(DEFAULT_CAT_NAMES)
 
 if "active_cat_vectors" not in st.session_state:
   st.session_state.active_cat_vectors = {c: [] for c in CATEGORIES}
@@ -747,7 +843,7 @@ def toggle_actions():
 def sb_vector_grid(v):
   vals = list(v or [0, 0, 0, 0])
   head = "".join(
-      f'<div style="font-weight: 800; color: {CAT_COLORS[c]};">{CAT_CODES[c]}</div>'
+      f'<div style="font-weight: 800; color: {CAT_COLORS[c]};">{html.escape(CAT_CODES[c])}</div>'
       for c in CATEGORIES
   )
   body = "".join(f'<div style="color: #f5f5f7;">{x}</div>' for x in vals)
@@ -809,33 +905,46 @@ def delete_saved_week(week_idx):
   if 0 <= week_idx < len(st.session_state.saved_weeks):
     deleted_week = st.session_state.saved_weeks.pop(week_idx)
     deleted_start = deleted_week.get("start_date")
-    if isinstance(deleted_start, str):
-      deleted_start = datetime.date.fromisoformat(deleted_start)
+    first_start = (
+        deleted_start
+        if week_idx == 0 or not st.session_state.saved_weeks
+        else st.session_state.saved_weeks[0].get("start_date")
+    )
+    if isinstance(first_start, str):
+      first_start = datetime.date.fromisoformat(first_start)
 
-    if isinstance(deleted_start, datetime.date):
-      cur_start = deleted_start
-      for w in st.session_state.saved_weeks[week_idx:]:
-        w["start_date"] = cur_start
-        end_d = cur_start + datetime.timedelta(days=6)
+    if isinstance(first_start, datetime.date):
+      cur = first_start
+      period_start = cur
+      for i, w in enumerate(st.session_state.saved_weeks):
+        pos = i % WEEKS_PER_PERIOD
+        if pos == 0:
+          period_start = cur
+        span = week_span_days(pos, period_start)
+        end_d = cur + datetime.timedelta(days=span - 1)
+        w["start_date"] = cur
+        w["days"] = span
         w["date_range"] = (
-            f"{cur_start.strftime('%b %d')} - {end_d.strftime('%b %d, %Y')}"
+            f"{cur.strftime('%b %d')} - {end_d.strftime('%b %d, %Y')}"
         )
-        cur_start = cur_start + datetime.timedelta(days=7)
-      st.session_state.week_start_date = cur_start
+        cur = cur + datetime.timedelta(days=span)
+      st.session_state.week_start_date = cur
 
     for i, w in enumerate(st.session_state.saved_weeks, start=1):
       w["week_num"] = i
 
     st.session_state.week_counter = len(st.session_state.saved_weeks) + 1
     st.session_state.carryover_notice = (
-        "Deleted a recorded week and updated week dates and monthly spent"
+        "Deleted a recorded week and updated week dates and period spent"
         " total."
     )
     sync_to_db()
 
 
 def get_current_cycle_finished_spent():
-  cycle_start_idx = ((st.session_state.week_counter - 1) // 4) * 4
+  cycle_start_idx = (
+      (st.session_state.week_counter - 1) // WEEKS_PER_PERIOD
+  ) * WEEKS_PER_PERIOD
   finished_in_cycle = st.session_state.saved_weeks[cycle_start_idx:]
   return round_money(
       sum(round_money(w.get("total") or 0.0) for w in finished_in_cycle)
@@ -869,7 +978,7 @@ def hud_confirm_delete_expense(entry_idx, entry_id):
   item = st.session_state.active_entries[entry_idx]
   st.write(
       f"Delete **{item['name']}** (₱{item['price']:,.2f},"
-      f" {item['category']})?"
+      f" {cat_label(item['category'])})?"
   )
   st.caption("This removes it from your current week and updates your totals.")
 
@@ -912,72 +1021,73 @@ def hud_confirm_delete_week(week_idx):
 
 @st.dialog("Linear Algebra Formula")
 def hud_show_formula(action_num):
-  st.info(
-      "**Category Vector Legend [F, T, B, O]:**\n"
-      "- **F** = Food\n"
-      "- **T** = Transportation\n"
-      "- **B** = Bills\n"
-      "- **O** = Others"
+  codes = [CAT_CODES[c] for c in CATEGORIES]
+  legend = "\n".join(
+      f"- **{CAT_CODES[c]}** = {cat_label(c)}" for c in CATEGORIES
+  )
+  st.info(f"**Category Vector Legend {code_vec_str()}:**\n{legend}")
+
+  w_sym = ",\\; ".join(codes)
+  p_sym = ",\\; ".join(f"{c}_P" for c in codes)
+  w_sum = " + ".join(codes)
+  p_sum = " + ".join(f"{c}_P" for c in codes)
+  period_vec = (
+      r"\vec{P} = \vec{w}_1 + \vec{w}_2 + \vec{w}_3 + \vec{w}_4 + \vec{w}_5 = ["
+      + p_sym
+      + "]"
+  )
+  period_total = (
+      r"\text{1-Period Total} = \vec{P} \cdot [1, 1, 1, 1] = " + p_sum
   )
 
   if action_num == 1:
-    st.subheader("1. View Total Expense")
+    st.subheader("1. View Total Expense per Month")
     st.write("**Dot Product per Category & Weekly Total:**")
     st.latex(
         r"\text{Category Total} = \vec{c} \cdot \vec{1} = \sum_{i=1}^{n} c_i"
         r" \times 1"
     )
-    st.latex(r"\vec{w} = [F,\; T,\; B,\; O]")
-    st.latex(
-        r"\text{Weekly Total} = \vec{w} \cdot [1, 1, 1, 1] = F + T + B + O"
-    )
-    st.write("**1-Month Total (4 Weeks Combined):**")
-    st.latex(
-        r"\vec{M} = \vec{w}_1 + \vec{w}_2 + \vec{w}_3 + \vec{w}_4 = [F_M,\;"
-        r" T_M,\; B_M,\; O_M]"
-    )
-    st.latex(
-        r"\text{1-Month Total} = \vec{M} \cdot [1, 1, 1, 1] = F_M + T_M + B_M"
-        r" + O_M"
+    st.latex(r"\vec{w} = [" + w_sym + "]")
+    st.latex(r"\text{Weekly Total} = \vec{w} \cdot [1, 1, 1, 1] = " + w_sum)
+    st.write("**1-Period Total (5 Weeks Combined):**")
+    st.latex(period_vec)
+    st.latex(period_total)
+    st.caption(
+        "Week 5 only covers the last 2-3 days of the period; unused days"
+        " count as 0."
     )
   elif action_num == 2:
-    st.subheader("2. Total Expense Per Month")
-    st.write("**Vector Addition of 4 Weekly Vectors (1-Month Total):**")
-    st.latex(
-        r"\vec{M} = \vec{w}_1 + \vec{w}_2 + \vec{w}_3 + \vec{w}_4 = [F_M,\;"
-        r" T_M,\; B_M,\; O_M]"
-    )
-    st.latex(
-        r"\text{1-Month Total} = \vec{M} \cdot [1, 1, 1, 1] = F_M + T_M + B_M"
-        r" + O_M"
-    )
+    st.subheader("2. Total Expense Per Period")
+    st.write("**Vector Addition of 5 Weekly Vectors (1-Period Total):**")
+    st.latex(period_vec)
+    st.latex(period_total)
   elif action_num == 3:
-    st.subheader("3. Spend INC/DEC")
+    st.subheader("2. Spend INC/DEC")
     st.write("**1. Difference Vector (Vector Subtraction):**")
     st.caption(
-        "Where $\\vec{M}_B$ is the newer month and $\\vec{M}_A$ is the"
-        " previous/older month."
+        "Where $\\vec{P}_B$ is the newer period and $\\vec{P}_A$ is the"
+        " previous/older period."
     )
-    st.latex(r"\vec{R} = \vec{M}_B - \vec{M}_A")
-    st.write("**2. Percentage Change (Total-Month) (Scalar Multiplication):**")
+    st.latex(r"\vec{R} = \vec{P}_B - \vec{P}_A")
+    st.write("**2. Percentage Change (Total-Period) (Scalar Multiplication):**")
     st.caption(
-        "Under the 100 in the denominator, a dot product ($\\vec{M}_A \\cdot"
+        "Under the 100 in the denominator, a dot product ($\\vec{P}_A \\cdot"
         " [1, 1, 1, 1]$) is applied to get a decimal value as a scalar"
         " multiplier."
     )
     st.latex(
-        r"\vec{P} = \left(\frac{100}{\vec{M}_A \cdot [1, 1, 1, 1]}\right)"
+        r"\vec{P} = \left(\frac{100}{\vec{P}_A \cdot [1, 1, 1, 1]}\right)"
         r" \cdot \vec{R}"
     )
     st.write("**3. Peso Difference (Dot Product with All-Ones Vector):**")
     st.caption(
-        "Each month vector is multiplied elementwise by an all-ones vector"
+        "Each period vector is multiplied elementwise by an all-ones vector"
         " $\\vec{1} = [1, 1, 1, 1]$ and summed to get a scalar total, then"
-        " Month A is subtracted from Month B."
+        " Period A is subtracted from Period B."
     )
     st.latex(
-        r"\text{Dot}_A = \vec{M}_A \cdot [1, 1, 1, 1], \quad \text{Dot}_B ="
-        r" \vec{M}_B \cdot [1, 1, 1, 1]"
+        r"\text{Dot}_A = \vec{P}_A \cdot [1, 1, 1, 1], \quad \text{Dot}_B ="
+        r" \vec{P}_B \cdot [1, 1, 1, 1]"
     )
     st.latex(r"\text{Peso Difference} = \text{Dot}_B - \text{Dot}_A")
 
@@ -990,7 +1100,7 @@ def hud_add_expense():
 
   start_date = st.session_state.week_start_date
   day_options = {}
-  for idx in range(7):
+  for idx in range(get_current_week_span()):
     d = start_date + datetime.timedelta(days=idx)
     label = f"{d.strftime('%A')} ({d.strftime('%b %d, %Y')})"
     day_options[label] = idx
@@ -1031,7 +1141,9 @@ def hud_add_expense():
         " push your weekly ring full or over."
     )
 
-  exp_cat = st.selectbox("Select its Category", CATEGORIES)
+  exp_cat = st.selectbox(
+      "Select its Category", CATEGORIES, format_func=cat_label
+  )
   exp_day_label = st.selectbox("Day of Week", list(day_options.keys()))
 
   if st.button("Save Expense", type="primary"):
@@ -1068,7 +1180,7 @@ def hud_set_budget():
 
   st.info(
       f"**Monthly Budget:** ₱{monthly_cap:,.2f}  |  **Already Spent This"
-      f" Month:** ₱{finished_spent:,.2f}\n\n"
+      f" Period:** ₱{finished_spent:,.2f}\n\n"
       f"**Maximum Weekly Budget Allowed:** ₱{max_allowed_weekly:,.2f}"
   )
 
@@ -1112,17 +1224,21 @@ def hud_set_budget():
       st.rerun()
 
 
-@st.dialog("Week Daily Breakdown (Mon - Sun)")
+@st.dialog("Week Daily Breakdown")
 def hud_week_details(week_record):
   st.subheader(f"Week {week_record['week_num']} ({week_record['date_range']})")
   start_d = week_record["start_date"]
   if isinstance(start_d, str):
     start_d = datetime.date.fromisoformat(start_d)
   entries = week_record["entries"] or []
+  span = int(week_record.get("days") or 7)
 
   for idx in range(7):
-    d = start_d + datetime.timedelta(days=idx)
     day_items = [e for e in entries if e["day_idx"] == idx]
+    if idx >= span and not day_items:
+      st.write(f"**Day {idx + 1}:** not in this period (₱0.00)")
+      continue
+    d = start_d + datetime.timedelta(days=idx)
     day_vec = [e["price"] for e in day_items]
     day_total = category_dot_product_total(day_vec)
     st.write(
@@ -1136,7 +1252,7 @@ def hud_week_details(week_record):
       st.caption(f"   ↳ {details}")
 
   st.divider()
-  st.write(f"**Category Vector [F, T, B, O]:** {week_record['vector']}")
+  st.write(f"**Category Vector {code_vec_str()}:** {week_record['vector']}")
   st.success(f"Week Total: ₱{week_record['total']:,.2f}")
 
 
@@ -1184,6 +1300,10 @@ def hud_user_profile():
     st.write(
         f"**Active Week:** Week {st.session_state.week_counter}"
         f" (Starts {st.session_state.week_start_date.strftime('%b %d, %Y')})"
+    )
+    st.write(
+        "**Categories:** "
+        + ", ".join(f"{cat_label(c)} ({CAT_CODES[c]})" for c in CATEGORIES)
     )
     st.write("")
     if st.button("Edit Profile Details", use_container_width=True):
@@ -1317,7 +1437,7 @@ def hud_user_profile():
 
   elif st.session_state.profile_view == "About":
     st.write("**Expense Tracker**")
-    st.write("Version 1.7")
+    st.write("Version 1.9")
     st.write("")
     st.write("**Credits:**")
 
@@ -1366,6 +1486,12 @@ def hud_card_menu(week_num, date_label, status_text, remaining_monthly):
   ):
     st.session_state.page = "profile"
     st.rerun()
+
+
+@st.dialog("Description")
+def hud_show_description(title, desc_html):
+  st.subheader(title)
+  st.markdown(desc_html, unsafe_allow_html=True)
 
 
 TRACKER_CSS = """
@@ -1651,6 +1777,61 @@ div[data-testid="stHorizontalBlock"]:has(.budget-card-marker) .ring-foot {
     background: #353a35 !important;
     color: #ffffff !important;
 }
+
+/* ---- sidebar week rows: delete button vertically centered on the week card ---- */
+.stApp section[data-testid="stSidebar"] div[data-testid="stHorizontalBlock"]:has(.sb-week-row-marker) {
+    position: relative !important;
+    display: block !important;
+    gap: 0 !important;
+    margin-top: 6px !important;
+}
+.stApp section[data-testid="stSidebar"] div[data-testid="stHorizontalBlock"]:has(.sb-week-row-marker) > div:first-child {
+    width: 100% !important;
+    min-width: 0 !important;
+    flex: none !important;
+}
+.stApp section[data-testid="stSidebar"] div[data-testid="stHorizontalBlock"]:has(.sb-week-row-marker) .sb-week-title,
+.stApp section[data-testid="stSidebar"] div[data-testid="stHorizontalBlock"]:has(.sb-week-row-marker) .sb-week-total {
+    padding-right: 46px;
+}
+.stApp section[data-testid="stSidebar"] div[data-testid="stHorizontalBlock"]:has(.sb-week-row-marker) > div:last-child {
+    position: static !important;
+    width: 0 !important;
+    min-width: 0 !important;
+    height: 0 !important;
+    padding: 0 !important;
+    flex: none !important;
+    overflow: visible !important;
+}
+.stApp section[data-testid="stSidebar"] div[class*="st-key-saved_week_del_"] {
+    position: absolute !important;
+    top: 0 !important;
+    right: 0 !important;
+    transform: none !important;
+    width: 38px !important;
+    z-index: 3;
+}
+.stApp section[data-testid="stSidebar"] div[class*="st-key-saved_week_del_"] div.stButton {
+    width: 38px !important;
+    display: flex !important;
+    justify-content: center !important;
+}
+.stApp section[data-testid="stSidebar"] div[class*="st-key-saved_week_del_"] div.stButton > button {
+    width: 38px !important;
+    min-width: 38px !important;
+    height: 38px !important;
+    min-height: 38px !important;
+    padding: 0 !important;
+    border-radius: 10px !important;
+}
+.stApp section[data-testid="stSidebar"] div[class*="st-key-saved_week_del_"] div.stButton > button p {
+    font-size: 1rem !important;
+    line-height: 1 !important;
+    margin: 0 !important;
+}
+.stApp section[data-testid="stSidebar"] div[data-testid="stHorizontalBlock"]:has(.sb-week-row-marker) .sb-week {
+    margin-bottom: 4px;
+}
 """
 
 
@@ -1658,7 +1839,7 @@ div[data-testid="stHorizontalBlock"]:has(.budget-card-marker) .ring-foot {
 # Landing page + split-card Sign Up / Log In views
 # ---------------------------------------------------------------------------
 
-EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+USERNAME_RE = re.compile(r"^[A-Za-z0-9_.-]{3,30}$")
 
 SIGNUP_ART_SVG = """<svg xmlns="http://www.w3.org/2000/svg" width="420" height="620" viewBox="0 0 420 620">
 <defs>
@@ -2164,10 +2345,10 @@ def render_signup_form():
         placeholder="Last Name",
         label_visibility="collapsed",
     )
-  email = st.text_input(
-      "Email",
-      key="signup_email",
-      placeholder="Email",
+  username = st.text_input(
+      "Username",
+      key="signup_username",
+      placeholder="Username",
       label_visibility="collapsed",
   )
   password = st.text_input(
@@ -2181,17 +2362,20 @@ def render_signup_form():
   if st.button("Create account", key="btn_signup_submit"):
     first_name = first_name.strip()
     last_name = last_name.strip()
-    email = email.strip().lower()
-    if not first_name or not last_name or not email or not password:
+    username = username.strip()
+    if not first_name or not last_name or not username or not password:
       st.warning("Fill out all fields.")
-    elif not EMAIL_RE.match(email):
-      st.warning("Enter a valid email address.")
+    elif not USERNAME_RE.match(username):
+      st.warning(
+          "Username must be 3-30 characters: letters, numbers, dots,"
+          " dashes or underscores only."
+      )
     elif len(password) < 4:
       st.warning("Password must be at least 4 characters.")
     else:
       try:
-        if fetch_user_row(email) is not None:
-          st.error("That email is already registered. Try logging in.")
+        if fetch_user_row(username) is not None:
+          st.error("That username is already taken. Try logging in.")
         else:
           st.session_state.user_name = f"{first_name} {last_name}".strip()
           st.session_state.profile_complete = False
@@ -2200,18 +2384,19 @@ def render_signup_form():
           st.session_state.weekly_budget_set = False
           st.session_state.week_start_date = datetime.date(2026, 11, 23)
           st.session_state.week_counter = 1
+          st.session_state.cat_names = dict(DEFAULT_CAT_NAMES)
           st.session_state.active_cat_vectors = {c: [] for c in CATEGORIES}
           st.session_state.active_entries = []
           st.session_state.saved_weeks = []
 
           supabase.table("users").insert({
-              "username": email,
+              "username": username,
               "password_hash": hash_password(password),
               "tracker_data": serialize_tracker_data(),
           }).execute()
 
           st.session_state.logged_in = True
-          st.session_state.auth_username = email
+          st.session_state.auth_username = username
           st.session_state.page = "profile"
           st.rerun()
       except Exception as e:
@@ -2223,10 +2408,10 @@ def render_login_form():
       '<div class="auth-heading auth-heading-center">Welcome Back!</div>',
       unsafe_allow_html=True,
   )
-  email = st.text_input(
-      "Email",
-      key="login_email",
-      placeholder="Email",
+  username = st.text_input(
+      "Username",
+      key="login_username",
+      placeholder="Username",
       label_visibility="collapsed",
   )
   password = st.text_input(
@@ -2238,14 +2423,12 @@ def render_login_form():
   )
 
   if st.button("Log In", key="btn_login_submit"):
-    login_user = email.strip()
+    login_user = username.strip()
     if not login_user or not password:
-      st.warning("Enter both email and password.")
+      st.warning("Enter both username and password.")
     else:
       try:
         user_row = fetch_user_row(login_user)
-        if user_row is None and login_user.lower() != login_user:
-          user_row = fetch_user_row(login_user.lower())
         if user_row is None:
           st.error("Account not found.")
         elif not verify_password(password, user_row.get("password_hash")):
@@ -2315,6 +2498,9 @@ def render_auth_card(view):
       render_login_form()
 
 
+# Apply the user's custom category names/codes before anything renders.
+refresh_category_display()
+
 if not st.session_state.logged_in:
   if st.session_state.auth_view == "signup":
     render_auth_card("signup")
@@ -2343,9 +2529,49 @@ elif st.session_state.page == "profile":
       value=st.session_state.user_name,
       placeholder="Enter your name",
   )
+
+  st.write("**Category Names**")
+  st.caption("Name your first 3 categories. The 4th is always 'Others'.")
+  cn1, cn2, cn3, cn4 = st.columns(4)
+  with cn1:
+    cat_in_1 = st.text_input(
+        "Category 1",
+        value=st.session_state.cat_names.get("Food", "Food"),
+        max_chars=20,
+        key="prof_cat_1",
+    )
+  with cn2:
+    cat_in_2 = st.text_input(
+        "Category 2",
+        value=st.session_state.cat_names.get("Transportation", "Transportation"),
+        max_chars=20,
+        key="prof_cat_2",
+    )
+  with cn3:
+    cat_in_3 = st.text_input(
+        "Category 3",
+        value=st.session_state.cat_names.get("Bills", "Bills"),
+        max_chars=20,
+        key="prof_cat_3",
+    )
+  with cn4:
+    st.text_input(
+        "Category 4", value="Others", disabled=True, key="prof_cat_4"
+    )
+
+  new_cat_names = {
+      "Food": cat_in_1.strip(),
+      "Transportation": cat_in_2.strip(),
+      "Bills": cat_in_3.strip(),
+      "Others": "Others",
+  }
+  preview_codes = compute_cat_codes(new_cat_names)
   st.caption(
-      "Fixed Expense Categories: Food (F), Transportation (T), Bills (B),"
-      " Others (O)"
+      "Vector order: ["
+      + ", ".join(
+          f"{preview_codes[c]} = {new_cat_names[c] or c}" for c in CATEGORIES
+      )
+      + "]"
   )
 
   monthly_budget_input = st.number_input(
@@ -2366,8 +2592,16 @@ elif st.session_state.page == "profile":
       st.warning("Please enter your name first.")
     elif monthly_budget_input <= 0:
       st.error("Invalid budget: Monthly budget must be greater than ₱0.")
+    elif not all(new_cat_names.values()):
+      st.warning("Category names cannot be empty.")
+    elif len({n.lower() for n in new_cat_names.values()}) < 4:
+      st.error(
+          "Category names must be different from each other (and from"
+          " 'Others')."
+      )
     else:
       st.session_state.user_name = name_input.strip()
+      st.session_state.cat_names = new_cat_names
       st.session_state.monthly_budget = round_money(monthly_budget_input)
       if st.session_state.weekly_budget > st.session_state.monthly_budget:
         st.session_state.weekly_budget = st.session_state.monthly_budget
@@ -2399,7 +2633,8 @@ elif st.session_state.page == "tracker":
     st.session_state.weekly_budget_set = False
 
   start_date = st.session_state.week_start_date
-  end_date = start_date + datetime.timedelta(days=6)
+  current_span = get_current_week_span()
+  end_date = start_date + datetime.timedelta(days=current_span - 1)
   current_week_num = st.session_state.week_counter
 
   current_week_vec = compute_weekly_vector(st.session_state.active_cat_vectors)
@@ -2413,20 +2648,22 @@ elif st.session_state.page == "tracker":
           " (Active)"
       ),
       "start_date": start_date,
+      "days": current_span,
       "vector": current_week_vec,
       "total": total_weekly_spent,
       "entries": list(st.session_state.active_entries or []),
   })
 
+  # A "period" = up to 5 weekly vectors (4 full weeks + a partial week 5).
   months_list = []
-  for m_idx in range(0, len(all_weeks), 4):
-    chunk = all_weeks[m_idx : m_idx + 4]
+  for m_idx in range(0, len(all_weeks), WEEKS_PER_PERIOD):
+    chunk = all_weeks[m_idx : m_idx + WEEKS_PER_PERIOD]
     m_vec = [0.0, 0.0, 0.0, 0.0]
     for w in chunk:
       m_vec = add_vectors(m_vec, w.get("vector") or [0.0, 0.0, 0.0, 0.0])
     m_total = category_dot_product_total(m_vec)
     months_list.append({
-        "month_num": (m_idx // 4) + 1,
+        "month_num": (m_idx // WEEKS_PER_PERIOD) + 1,
         "weeks": chunk,
         "vector": m_vec,
         "total": m_total,
@@ -2451,7 +2688,7 @@ elif st.session_state.page == "tracker":
       )
     with tab_month_col:
       st.button(
-          "Monthly",
+          "Period",
           key="tab_month_active" if active_tab == "month" else "tab_month_idle",
           on_click=set_sidebar_tab,
           args=("month",),
@@ -2479,14 +2716,14 @@ elif st.session_state.page == "tracker":
               hud_confirm_delete_expense(idx, item.get("id"))
     else:
       st.markdown(
-          '<div class="sb-heading">Monthly Breakdown</div>',
+          '<div class="sb-heading">Period Breakdown</div>',
           unsafe_allow_html=True,
       )
       for m_data in months_list:
         st.markdown(
             '<div class="sb-month">'
             '<div class="sb-month-top">'
-            f'<span>Month {m_data["month_num"]}</span>'
+            f'<span>Period {m_data["month_num"]}</span>'
             f'<strong>₱{m_data["total"]:,.2f}</strong>'
             "</div>"
             + sb_vector_grid(m_data["vector"])
@@ -2494,11 +2731,12 @@ elif st.session_state.page == "tracker":
             unsafe_allow_html=True,
         )
         for w_pos, w_rec in enumerate(m_data["weeks"]):
-          g_idx = (m_data["month_num"] - 1) * 4 + w_pos
+          g_idx = (m_data["month_num"] - 1) * WEEKS_PER_PERIOD + w_pos
           is_active_week = g_idx >= len(st.session_state.saved_weeks)
           w_col, w_del_col = st.columns([4, 1])
           with w_col:
             st.markdown(
+                '<span class="sb-week-row-marker"></span>'
                 '<div class="sb-week">'
                 '<div class="sb-week-title">'
                 f'<strong>Week {w_rec["week_num"]}</strong>'
@@ -2584,7 +2822,7 @@ elif st.session_state.page == "tracker":
   if raw_user_name:
     greet_name = raw_user_name.split()[0]
   else:
-    greet_name = (st.session_state.auth_username or "").split("@")[0] or "there"
+    greet_name = (st.session_state.auth_username or "") or "there"
   st.markdown(
       f'<div class="hello-title">Hello, {html.escape(greet_name)}!</div>',
       unsafe_allow_html=True,
@@ -2750,18 +2988,19 @@ elif st.session_state.page == "tracker":
             "week_num": current_week_num,
             "date_range": date_str,
             "start_date": start_date,
+            "days": current_span,
             "vector": current_week_vec,
             "total": total_weekly_spent,
             "entries": list(st.session_state.active_entries),
         })
 
-        if current_week_num % 4 == 0:
+        if current_week_num % WEEKS_PER_PERIOD == 0:
           st.session_state.weekly_budget = 0.0
           st.session_state.weekly_budget_set = False
           st.session_state.carryover_notice = (
-              f"Month cycle complete! Week {current_week_num + 1} starts a"
-              f" fresh monthly budget of ₱{total_monthly_budget:,.2f}. Click"
-              " 'Set Budget Per Week' before adding expenses."
+              f"Period complete! Week {current_week_num + 1} starts a"
+              f" fresh period with a monthly budget of ₱{total_monthly_budget:,.2f}."
+              " Click 'Set Budget Per Week' before adding expenses."
           )
         else:
           spent_in_month = get_current_cycle_finished_spent()
@@ -2782,7 +3021,7 @@ elif st.session_state.page == "tracker":
             st.session_state.carryover_notice = (
                 f"Week {current_week_num} finished over budget by"
                 f" ₱{over_amt:,.2f}! That excess was deducted from your"
-                f" monthly budget (₱{rem_monthly:,.2f} left this month)."
+                f" monthly budget (₱{rem_monthly:,.2f} left this period)."
             )
           elif next_budget > 0:
             st.session_state.carryover_notice = (
@@ -2795,12 +3034,13 @@ elif st.session_state.page == "tracker":
             st.session_state.carryover_notice = (
                 f"Week {current_week_num} finished with ₱0.00 weekly"
                 " carryover. Click 'Set Budget Per Week' (up to"
-                f" ₱{rem_monthly:,.2f} remaining this month)."
+                f" ₱{rem_monthly:,.2f} remaining this period)."
             )
 
         st.session_state.week_counter += 1
+        # Week 5 only spans the leftover 2-3 days, so advance by its real length.
         st.session_state.week_start_date = start_date + datetime.timedelta(
-            days=7
+            days=current_span
         )
         st.session_state.active_cat_vectors = {c: [] for c in CATEGORIES}
         st.session_state.active_entries = []
@@ -2829,7 +3069,7 @@ elif st.session_state.page == "tracker":
       with v_cols[j]:
         st.markdown(
             '<div class="cat-card">'
-            f'<div class="cat-card-title">{cat} ({CAT_CODES[cat]})</div>'
+            f'<div class="cat-card-title">{html.escape(cat_label(cat))} ({html.escape(CAT_CODES[cat])})</div>'
             '<div class="cat-card-sub">This week</div>'
             f'<div class="cat-card-val" style="color: {cat_color} !important;">₱{cat_sum:,.2f}</div>'
             f'<div class="cat-bars">{bars_html}</div>'
@@ -2841,7 +3081,10 @@ elif st.session_state.page == "tracker":
   if st.session_state.active_entries:
     with st.expander("Logged Expenses This Week", expanded=False):
       filter_cat = st.selectbox(
-          "Filter by Category", ["All"] + CATEGORIES, key="exp_filter_cat"
+          "Filter by Category",
+          ["All"] + CATEGORIES,
+          key="exp_filter_cat",
+          format_func=lambda c: c if c == "All" else cat_label(c),
       )
       search_q = (
           st.text_input(
@@ -2864,7 +3107,7 @@ elif st.session_state.page == "tracker":
         with exp_col:
           st.write(
               f"• **{item['name']}** - ₱{item['price']:,.2f}"
-              f" [{item['category']}] ({item['day_label']})"
+              f" [{cat_label(item['category'])}] ({item['day_label']})"
           )
         with edit_col:
           if st.button("✏️ Edit", key=f"main_edit_{entry_id or idx}"):
@@ -2876,7 +3119,7 @@ elif st.session_state.page == "tracker":
 
         if st.session_state.editing_expense_id == entry_id:
           day_opts = {}
-          for d_i in range(7):
+          for d_i in range(current_span):
             d_obj = start_date + datetime.timedelta(days=d_i)
             lbl = f"{d_obj.strftime('%A')} ({d_obj.strftime('%b %d, %Y')})"
             day_opts[lbl] = d_i
@@ -2925,6 +3168,7 @@ elif st.session_state.page == "tracker":
                   if item["category"] in CATEGORIES
                   else 0
               ),
+              format_func=cat_label,
               key=f"edit_cat_{entry_id or idx}",
           )
           day_keys = list(day_opts.keys())
@@ -2974,9 +3218,23 @@ elif st.session_state.page == "tracker":
     st.markdown(
         '<span class="op-box-marker"></span>', unsafe_allow_html=True
     )
-    op_left, op_right = st.columns([3, 1])
+    desc_op1_html = (
+        '<p class="op-desc">This feature allows users to'
+        " monitor and review their overall expenses per month. Each period"
+        " is made of five weekly vectors: four full weeks plus a shorter"
+        " Week 5 that fills the last 2-3 days of the 30-31 day month (unused"
+        " days count as 0). Pick a period below to combine its five weekly"
+        " <strong>vectors</strong> using <strong>vector addition</strong>"
+        " into one period vector across all four categories, then apply a"
+        " <strong>Dot Product</strong> to get that"
+        " month's total expense as a single number.</p>"
+    )
+    op_left, op_desc, op_right = st.columns([5, 2, 2])
     with op_left:
-      st.subheader("1. View Total Expense")
+      st.subheader("1. View Total Expense per Month")
+    with op_desc:
+      if st.button("Show Description", key="desc_op1"):
+        hud_show_description("1. View Total Expense per Month", desc_op1_html)
     with op_right:
       st.markdown(
           '<span class="op-header-marker"></span>', unsafe_allow_html=True
@@ -2984,20 +3242,10 @@ elif st.session_state.page == "tracker":
       if st.button("Show Formula", key="formula_op1"):
         hud_show_formula(1)
 
-    st.markdown(
-        '<p class="op-desc">This feature allows users to'
-        " monitor and review their overall expenses. It provides a summary of"
-        " recorded expenses, making it easier to track spending, view expense"
-        " totals, and understand the distribution of expenses through a visual"
-        " breakdown. This section also uses <strong>Dot Product</strong> to"
-        " calculate the total expenses by category and weekly total.</p>",
-        unsafe_allow_html=True,
-    )
-
     for idx, m_data in enumerate(months_list):
-      st.markdown(f"### Month {m_data['month_num']}")
-      w_cols = st.columns(4)
-      for w_pos in range(4):
+      st.markdown(f"### Period {m_data['month_num']}")
+      w_cols = st.columns(WEEKS_PER_PERIOD)
+      for w_pos in range(WEEKS_PER_PERIOD):
         with w_cols[w_pos]:
           st.markdown(
               '<span class="week-box-marker"></span>', unsafe_allow_html=True
@@ -3016,41 +3264,14 @@ elif st.session_state.page == "tracker":
                 key=f"empty_m{m_data['month_num']}_w{w_pos}",
             )
 
-      st.success(
-          f"**TOTAL (Month {m_data['month_num']}):** ₱{m_data['total']:,.2f} "
-          f" |  Monthly Vector [F, T, B, O]: {m_data['vector']}"
-      )
       if idx < len(months_list) - 1:
         st.markdown("---")
 
-  with st.container(border=True):
-    st.markdown(
-        '<span class="op-box-marker"></span>', unsafe_allow_html=True
-    )
-    op_left, op_right = st.columns([3, 1])
-    with op_left:
-      st.subheader("2. Total Expense Per Month")
-    with op_right:
-      st.markdown(
-          '<span class="op-header-marker"></span>', unsafe_allow_html=True
-      )
-      if st.button("Show Formula", key="formula_op2"):
-        hud_show_formula(2)
+    st.divider()
+    month_names = [f"Period {m['month_num']}" for m in months_list]
+    chosen_m_label = st.selectbox("Select Period", month_names)
 
-    st.markdown(
-        '<p class="op-desc">This feature calculates the'
-        " overall monthly expenses by combining the four weekly expense"
-        " <strong>vectors</strong> using <strong>vector addition</strong>. It"
-        " provides the total amount spent across all four categories: Food,"
-        " Transportation, Bills, and Others, giving users a clear summary of"
-        " their monthly spending.</p>",
-        unsafe_allow_html=True,
-    )
-
-    month_names = [f"Month {m['month_num']}" for m in months_list]
-    chosen_m_label = st.selectbox("Select Month to Calculate", month_names)
-
-    if st.button("Calculate Monthly Vector", type="primary"):
+    if st.button("Calculate This Period's Monthly Expense", type="primary"):
       st.session_state.calc_month_label = chosen_m_label
       st.rerun()
 
@@ -3065,9 +3286,9 @@ elif st.session_state.page == "tracker":
             f" {w['vector']} | Total = ₱{w['total']:,.2f}"
         )
       st.divider()
-      st.write("**Total Expense Per Month Vector [F, T, B, O]:**")
+      st.write(f"**{chosen_m_label} Vector {code_vec_str()}:** {calc_m['vector']}")
       for cat, val in zip(CATEGORIES, calc_m["vector"]):
-        st.write(f"• **{cat} ({CAT_CODES[cat]}):** ₱{val:,.2f}")
+        st.write(f"• **{cat_label(cat)} ({CAT_CODES[cat]}):** ₱{val:,.2f}")
       st.success(
           f"Total Monthly Expense ({chosen_m_label}):"
           f" ₱{calc_m['total']:,.2f}"
@@ -3077,9 +3298,25 @@ elif st.session_state.page == "tracker":
     st.markdown(
         '<span class="op-box-marker"></span>', unsafe_allow_html=True
     )
-    op_left, op_right = st.columns([3, 1])
+    desc_op2_html = (
+        '<p class="op-desc">This feature compares period'
+        " expenses across the four categories."
+        " It uses <strong>vector subtraction</strong> to calculate"
+        " spending differences, <strong>scalar multiplication</strong> to"
+        " determine percentage changes, and <strong>dot product</strong> with an"
+        " all-ones vector to find the peso difference. This helps users"
+        " monitor their spending habits and identify increases or decreases in"
+        " period expenses.</p>"
+        '<p class="op-desc"><strong>Result = Period B - Period A:</strong>'
+        " positive means Period B spent more, negative means Period B spent"
+        " less, zero means the same.</p>"
+    )
+    op_left, op_desc, op_right = st.columns([5, 2, 2])
     with op_left:
-      st.subheader("3. Spend INC/DEC")
+      st.subheader("2. Spend INC/DEC")
+    with op_desc:
+      if st.button("Show Description", key="desc_op2"):
+        hud_show_description("2. Spend INC/DEC", desc_op2_html)
     with op_right:
       st.markdown(
           '<span class="op-header-marker"></span>', unsafe_allow_html=True
@@ -3087,53 +3324,32 @@ elif st.session_state.page == "tracker":
       if st.button("Show Formula", key="formula_op3"):
         hud_show_formula(3)
 
-    st.markdown(
-        '<p class="op-desc">This feature compares monthly'
-        " expenses in four categories: Food, Transportation, Bills, and"
-        " Others. It uses <strong>vector subtraction</strong> to calculate"
-        " spending differences, <strong>scalar multiplication</strong> to"
-        " determine percentage changes, and <strong>dot product</strong> with an"
-        " all-ones vector to find the peso difference. This helps users"
-        " monitor their spending habits and identify increases or decreases in"
-        " monthly expenses.</p>",
-        unsafe_allow_html=True,
-    )
-
     input_source = st.radio(
-        "Select source for Month A and Month B",
+        "Select source for Period A and Period B",
         [
-            "Use Recorded Months",
-            "Enter Month A & Month B Vectors Manually",
+            "Use Recorded Periods",
+            "Enter Period A & Period B Vectors Manually",
         ],
     )
 
-    if input_source == "Use Recorded Months":
+    if input_source == "Use Recorded Periods":
       if len(months_list) < 2:
         st.info(
-            "You currently have 1 recorded month. Month A and Month B default"
-            " to Month 1 until you finish 4+ weeks, or switch to manual entry"
-            " above."
+            "You currently have 1 recorded period. Period A and Period B"
+            " default to Period 1 until you finish 5+ weeks, or switch to"
+            " manual entry above."
         )
-      st.write(
-          "Month B (New) is Compared Against Month A (Old).\n\n"
-          "Where if the result is:\n"
-          "Positive -> Month B spent more than Month A\n"
-          ", Month B spent more\n\n"
-          "Negative -> Month B spent less than Month A\n"
-          ", Month A spent more\n\n"
-          "Zero -> Both Month spent the same"
-      )
       m_labels = [
-          f"Month {m['month_num']} (₱{m['total']:,.2f})" for m in months_list
+          f"Period {m['month_num']} (₱{m['total']:,.2f})" for m in months_list
       ]
       idx_a = st.selectbox(
-          "Month A (Old Month)",
+          "Period A (Old Period)",
           range(len(m_labels)),
           format_func=lambda i: m_labels[i],
           index=0,
       )
       idx_b = st.selectbox(
-          "Month B (New Month)",
+          "Period B (New Period)",
           range(len(m_labels)),
           format_func=lambda i: m_labels[i],
           index=len(m_labels) - 1,
@@ -3141,29 +3357,37 @@ elif st.session_state.page == "tracker":
       month_a_vec = months_list[idx_a]["vector"]
       month_b_vec = months_list[idx_b]["vector"]
     else:
-      st.write("**Month A (Old Month) [F, T, B, O]**")
+      st.write(f"**Period A (Old Period) {code_vec_str()}**")
       cols_a = st.columns(4)
       month_a_vec = []
       for i, cat in enumerate(CATEGORIES):
         with cols_a[i]:
           month_a_vec.append(
               st.number_input(
-                  f"A - {cat}", min_value=0.0, value=0.0, step=50.0, key=f"ma_{i}"
+                  f"A - {cat_label(cat)}",
+                  min_value=0.0,
+                  value=0.0,
+                  step=50.0,
+                  key=f"ma_{i}",
               )
           )
 
-      st.write("**Month B (New Month) [F, T, B, O]**")
+      st.write(f"**Period B (New Period) {code_vec_str()}**")
       cols_b = st.columns(4)
       month_b_vec = []
       for i, cat in enumerate(CATEGORIES):
         with cols_b[i]:
           month_b_vec.append(
               st.number_input(
-                  f"B - {cat}", min_value=0.0, value=0.0, step=50.0, key=f"mb_{i}"
+                  f"B - {cat_label(cat)}",
+                  min_value=0.0,
+                  value=0.0,
+                  step=50.0,
+                  key=f"mb_{i}",
               )
           )
 
-    if st.button("Compare Month A and Month B", type="primary"):
+    if st.button("Compare Period A and Period B", type="primary"):
       result_vec = subtract_vectors(month_b_vec, month_a_vec)
 
       ones_a = [1.0] * len(month_a_vec)
@@ -3181,9 +3405,9 @@ elif st.session_state.page == "tracker":
         overall_pct = 0.0
 
       st.write("### Comparison Results")
-      st.write(f"**Month A Vector [F, T, B, O]:** {month_a_vec}")
-      st.write(f"**Month B Vector [F, T, B, O]:** {month_b_vec}")
-      st.write(f"**Result Vector (Month B - Month A):** {result_vec}")
+      st.write(f"**Period A Vector {code_vec_str()}:** {month_a_vec}")
+      st.write(f"**Period B Vector {code_vec_str()}:** {month_b_vec}")
+      st.write(f"**Result Vector (Period B - Period A):** {result_vec}")
 
       if peso_diff > 0:
         st.error(f"**Peso Difference:** +₱{peso_diff:,.2f} Increase")
@@ -3194,7 +3418,7 @@ elif st.session_state.page == "tracker":
 
       sign_overall = "+" if overall_pct > 0 else ""
       st.info(
-          "**Overall Percentage Change (Month B vs Month A):**"
+          "**Overall Percentage Change (Period B vs Period A):**"
           f" {sign_overall}{overall_pct}%"
       )
 
@@ -3202,6 +3426,6 @@ elif st.session_state.page == "tracker":
       for cat, pct, diff_val in zip(CATEGORIES, pct_vec, result_vec):
         sign = "+" if pct > 0 else ""
         st.write(
-            f"• **{cat} ({CAT_CODES[cat]}):** {sign}{pct}%"
+            f"• **{cat_label(cat)} ({CAT_CODES[cat]}):** {sign}{pct}%"
             f" ({sign}₱{diff_val:,.2f})"
         )
