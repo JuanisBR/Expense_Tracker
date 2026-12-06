@@ -208,6 +208,9 @@ def code_vec_str():
 
 
 def period_length_days(period_start):
+  # A period lasts 31 days if it starts in a 31-day month, otherwise 30.
+  # e.g. start Nov 15 (Nov = 30 days) -> ends Dec 14
+  #      start Dec 15 (Dec = 31 days) -> ends Jan 14
   dim = calendar.monthrange(period_start.year, period_start.month)[1]
   return 31 if dim >= 31 else 30
 
@@ -1037,11 +1040,11 @@ def hud_show_formula(action_num):
       + "]"
   )
   period_total = (
-      r"\text{1-Period Total} = \vec{P} \cdot [1, 1, 1, 1] = " + p_sum
+      r"\text{Total Period Expense} = \vec{P} \cdot [1, 1, 1, 1] = " + p_sum
   )
 
   if action_num == 1:
-    st.subheader("1. View Total Expense per Month")
+    st.subheader("1. View Total Expense per Period")
     st.write("**Dot Product per Category & Weekly Total:**")
     st.latex(
         r"\text{Category Total} = \vec{c} \cdot \vec{1} = \sum_{i=1}^{n} c_i"
@@ -1049,7 +1052,7 @@ def hud_show_formula(action_num):
     )
     st.latex(r"\vec{w} = [" + w_sym + "]")
     st.latex(r"\text{Weekly Total} = \vec{w} \cdot [1, 1, 1, 1] = " + w_sum)
-    st.write("**1-Period Total (5 Weeks Combined):**")
+    st.write("**Total Period Expense (5 Weeks Combined):**")
     st.latex(period_vec)
     st.latex(period_total)
     st.caption(
@@ -1058,7 +1061,9 @@ def hud_show_formula(action_num):
     )
   elif action_num == 2:
     st.subheader("2. Total Expense Per Period")
-    st.write("**Vector Addition of 5 Weekly Vectors (1-Period Total):**")
+    st.write(
+        "**Vector Addition of 5 Weekly Vectors (Total Period Expense):**"
+    )
     st.latex(period_vec)
     st.latex(period_total)
   elif action_num == 3:
@@ -1119,7 +1124,7 @@ def hud_add_expense():
 
   st.caption(
       f"Weekly Budget: ₱{st.session_state.weekly_budget:,.2f} (Remaining:"
-      f" ₱{remaining_week:,.2f}) | Remaining Monthly Budget:"
+      f" ₱{remaining_week:,.2f}) | Remaining Period Budget:"
       f" ₱{remaining_monthly:,.2f}"
   )
 
@@ -1154,7 +1159,7 @@ def hud_add_expense():
       st.warning("Enter a price greater than 0.")
     elif clean_price > remaining_monthly:
       st.error(
-          "Cannot exceed remaining monthly budget of"
+          "Cannot exceed remaining period budget of"
           f" ₱{remaining_monthly:,.2f}!"
       )
     else:
@@ -1179,7 +1184,7 @@ def hud_set_budget():
   max_allowed_weekly = max(0.0, round_money(monthly_cap - finished_spent))
 
   st.info(
-      f"**Monthly Budget:** ₱{monthly_cap:,.2f}  |  **Already Spent This"
+      f"**Period Budget:** ₱{monthly_cap:,.2f}  |  **Already Spent This"
       f" Period:** ₱{finished_spent:,.2f}\n\n"
       f"**Maximum Weekly Budget Allowed:** ₱{max_allowed_weekly:,.2f}"
   )
@@ -1206,7 +1211,7 @@ def hud_set_budget():
       final_budget = slider_val
   else:
     final_budget = 0.0
-    st.warning("Your monthly budget has been fully used up.")
+    st.warning("Your period budget has been fully used up.")
 
   if st.button("Save Weekly Budget", type="primary"):
     clean_budget = round_money(final_budget)
@@ -1214,7 +1219,7 @@ def hud_set_budget():
       st.error("Invalid budget: Weekly budget must be greater than ₱0.")
     elif clean_budget > max_allowed_weekly:
       st.error(
-          "Cannot exceed remaining monthly budget of"
+          "Cannot exceed remaining period budget of"
           f" ₱{max_allowed_weekly:,.2f}!"
       )
     else:
@@ -1290,7 +1295,7 @@ def hud_user_profile():
   if st.session_state.profile_view == "Info":
     st.write(f"**Name:** {st.session_state.user_name}")
     st.write(f"**Username:** @{st.session_state.auth_username}")
-    st.write(f"**Monthly Budget:** ₱{st.session_state.monthly_budget:,.2f}")
+    st.write(f"**Period Budget:** ₱{st.session_state.monthly_budget:,.2f}")
     st.write(
         "**Weekly Budget:**"
         f" ₱{st.session_state.weekly_budget:,.2f}"
@@ -1477,7 +1482,7 @@ def hud_user_profile():
 def hud_card_menu(week_num, date_label, status_text, remaining_monthly):
   st.write(f"**Week {week_num}** ({date_label})")
   st.info(status_text)
-  st.write(f"**Left this month:** ₱{remaining_monthly:,.2f}")
+  st.write(f"**Left this period:** ₱{remaining_monthly:,.2f}")
   st.caption(f"Account: @{st.session_state.auth_username}")
   if st.button(
       "Edit Profile Details",
@@ -1687,13 +1692,19 @@ div[data-testid="stHorizontalBlock"]:has(.budget-card-marker) .ring-foot {
 }
 
 .stApp section[data-testid="stSidebar"] div[data-testid="stVerticalBlock"]:has(.sb-logo):has(.sb-footer-marker) {
-    min-height: calc(100vh - 4rem);
+    min-height: calc(100vh - 5rem);
+    display: flex !important;
+    flex-direction: column !important;
 }
-.stApp section[data-testid="stSidebar"] div[data-testid="stHorizontalBlock"]:has(.sb-footer-marker) {
+.stApp section[data-testid="stSidebar"] div[data-testid="stVerticalBlock"] > div:has(.sb-footer-marker) {
     margin-top: auto !important;
     position: sticky !important;
-    bottom: 8px;
+    bottom: 0;
     z-index: 5;
+    background: #151715;
+    padding: 8px 0 8px 0;
+}
+.stApp section[data-testid="stSidebar"] div[data-testid="stHorizontalBlock"]:has(.sb-footer-marker) {
     background: #1d201d;
     border: 1px solid rgba(255, 255, 255, 0.06);
     border-radius: 16px;
@@ -2575,7 +2586,7 @@ elif st.session_state.page == "profile":
   )
 
   monthly_budget_input = st.number_input(
-      "Monthly Budget (₱)",
+      "Period Budget (₱)",
       min_value=0.0,
       value=float(st.session_state.monthly_budget),
       step=500.0,
@@ -2591,7 +2602,7 @@ elif st.session_state.page == "profile":
     if not name_input.strip():
       st.warning("Please enter your name first.")
     elif monthly_budget_input <= 0:
-      st.error("Invalid budget: Monthly budget must be greater than ₱0.")
+      st.error("Invalid budget: Period budget must be greater than ₱0.")
     elif not all(new_cat_names.values()):
       st.warning("Category names cannot be empty.")
     elif len({n.lower() for n in new_cat_names.values()}) < 4:
@@ -2898,9 +2909,9 @@ elif st.session_state.page == "tracker":
       f'<div class="stat-val" style="color:#30d158 !important;">{weekly_label}</div></div>'
       '<div><div class="stat-label">Spent</div>'
       f'<div class="stat-val" style="color:{spent_color} !important;">₱{total_weekly_spent:,.2f}</div></div>'
-      '<div><div class="stat-label">Monthly Cap</div>'
+      '<div><div class="stat-label">Period Cap</div>'
       f'<div class="stat-val">₱{total_monthly_budget:,.2f}</div></div>'
-      '<div><div class="stat-label">Remaining This Month</div>'
+      '<div><div class="stat-label">Remaining This Period</div>'
       f'<div class="stat-val" style="color:#30d158 !important;">₱{remaining_monthly_now:,.2f}</div></div>'
       "</div>"
   )
@@ -2942,15 +2953,15 @@ elif st.session_state.page == "tracker":
     st.error(
         f"Overspent this week by ₱{over_amt:,.2f}! (₱{total_weekly_spent:,.2f}"
         f" / ₱{total_weekly_budget:,.2f}) - The ₱{over_amt:,.2f} excess is"
-        " deducted from your remaining monthly budget"
-        f" (₱{remaining_monthly_now:,.2f} left this month)."
+        " deducted from your remaining period budget"
+        f" (₱{remaining_monthly_now:,.2f} left this period)."
     )
   elif total_weekly_spent == total_weekly_budget:
     st.error(
         f"Weekly budget 100% used! (₱{total_weekly_spent:,.2f} /"
         f" ₱{total_weekly_budget:,.2f}) - Any additional spending will deduct"
-        f" from your remaining monthly budget (₱{remaining_monthly_now:,.2f}"
-        " left this month)."
+        f" from your remaining period budget (₱{remaining_monthly_now:,.2f}"
+        " left this period)."
     )
   else:
     st.success(
@@ -2999,7 +3010,7 @@ elif st.session_state.page == "tracker":
           st.session_state.weekly_budget_set = False
           st.session_state.carryover_notice = (
               f"Period complete! Week {current_week_num + 1} starts a"
-              f" fresh period with a monthly budget of ₱{total_monthly_budget:,.2f}."
+              f" fresh period with a period budget of ₱{total_monthly_budget:,.2f}."
               " Click 'Set Budget Per Week' before adding expenses."
           )
         else:
@@ -3021,13 +3032,13 @@ elif st.session_state.page == "tracker":
             st.session_state.carryover_notice = (
                 f"Week {current_week_num} finished over budget by"
                 f" ₱{over_amt:,.2f}! That excess was deducted from your"
-                f" monthly budget (₱{rem_monthly:,.2f} left this period)."
+                f" period budget (₱{rem_monthly:,.2f} left this period)."
             )
           elif next_budget > 0:
             st.session_state.carryover_notice = (
                 f"Week {current_week_num} finished! Remaining"
                 f" ₱{next_budget:,.2f} transferred to Week"
-                f" {current_week_num + 1} (Monthly remaining cap:"
+                f" {current_week_num + 1} (Period remaining cap:"
                 f" ₱{rem_monthly:,.2f})."
             )
           else:
@@ -3220,21 +3231,23 @@ elif st.session_state.page == "tracker":
     )
     desc_op1_html = (
         '<p class="op-desc">This feature allows users to'
-        " monitor and review their overall expenses per month. Each period"
-        " is made of five weekly vectors: four full weeks plus a shorter"
-        " Week 5 that fills the last 2-3 days of the 30-31 day month (unused"
-        " days count as 0). Pick a period below to combine its five weekly"
-        " <strong>vectors</strong> using <strong>vector addition</strong>"
-        " into one period vector across all four categories, then apply a"
-        " <strong>Dot Product</strong> to get that"
-        " month's total expense as a single number.</p>"
+        " monitor and review their overall expenses per period. A period"
+        " lasts 30 or 31 days depending on the month it starts in, and runs"
+        " from its start date to the day before the same date in the next"
+        " month (for example, Nov 15 to Dec 14). Each period is made of five"
+        " weekly vectors: four full weeks plus a shorter Week 5 that covers"
+        " the leftover 2-3 days (unused days count as 0). Pick a period below"
+        " to combine its five weekly <strong>vectors</strong> using"
+        " <strong>vector addition</strong> into one period vector across all"
+        " four categories, then apply a <strong>Dot Product</strong> to get"
+        " that period's total expense as a single number.</p>"
     )
     op_left, op_desc, op_right = st.columns([5, 2, 2])
     with op_left:
-      st.subheader("1. View Total Expense per Month")
+      st.subheader("1. View Total Expense per Period")
     with op_desc:
       if st.button("Show Description", key="desc_op1"):
-        hud_show_description("1. View Total Expense per Month", desc_op1_html)
+        hud_show_description("1. View Total Expense per Period", desc_op1_html)
     with op_right:
       st.markdown(
           '<span class="op-header-marker"></span>', unsafe_allow_html=True
@@ -3271,7 +3284,7 @@ elif st.session_state.page == "tracker":
     month_names = [f"Period {m['month_num']}" for m in months_list]
     chosen_m_label = st.selectbox("Select Period", month_names)
 
-    if st.button("Calculate This Period's Monthly Expense", type="primary"):
+    if st.button("Calculate Total Period Expense", type="primary"):
       st.session_state.calc_month_label = chosen_m_label
       st.rerun()
 
@@ -3285,7 +3298,7 @@ elif st.session_state.page == "tracker":
       for cat, val in zip(CATEGORIES, calc_m["vector"]):
         st.write(f"• **{cat_label(cat)} ({CAT_CODES[cat]}):** ₱{val:,.2f}")
       st.success(
-          f"Total Monthly Expense ({chosen_m_label}):"
+          f"Total Period Expense ({chosen_m_label}):"
           f" ₱{calc_m['total']:,.2f}"
       )
 
@@ -3303,8 +3316,8 @@ elif st.session_state.page == "tracker":
         " monitor their spending habits and identify increases or decreases in"
         " period expenses.</p>"
         '<p class="op-desc"><strong>Result = Period B - Period A:</strong>'
-        " positive means Period B spent more, negative means Period B spent"
-        " less, zero means the same.</p>"
+        " positive means Period B spent more, negative means Period A spent"
+        " more, zero means the same.</p>"
     )
     op_left, op_desc, op_right = st.columns([5, 2, 2])
     with op_left:
