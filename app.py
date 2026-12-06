@@ -2075,7 +2075,7 @@ div[data-testid="stHorizontalBlock"]:has(.auth-card-marker) {
     z-index: 3;
 }
 .stApp .st-key-btn_auth_back div.stButton > button {
-    background: rgba(255, 255, 255, 0.22) !important;
+    background: #000000 !important;
     color: #ffffff !important;
     border: none !important;
     border-radius: 999px !important;
@@ -2096,7 +2096,7 @@ div[data-testid="stHorizontalBlock"]:has(.auth-card-marker) {
     margin: 0 !important;
 }
 .stApp .st-key-btn_auth_back div.stButton > button:hover:not(:disabled) {
-    background: rgba(255, 255, 255, 0.36) !important;
+    background: #1c1c1e !important;
     color: #ffffff !important;
     box-shadow: none !important;
     filter: none !important;
@@ -3421,11 +3421,3 @@ elif st.session_state.page == "tracker":
           "**Overall Percentage Change (Period B vs Period A):**"
           f" {sign_overall}{overall_pct}%"
       )
-
-      st.write("**Percentage Increase / Decrease per Category:**")
-      for cat, pct, diff_val in zip(CATEGORIES, pct_vec, result_vec):
-        sign = "+" if pct > 0 else ""
-        st.write(
-            f"• **{cat_label(cat)} ({CAT_CODES[cat]}):** {sign}{pct}%"
-            f" ({sign}₱{diff_val:,.2f})"
-        )
