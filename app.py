@@ -3280,11 +3280,6 @@ elif st.session_state.page == "tracker":
         and chosen_m_label in month_names
     ):
       calc_m = months_list[month_names.index(chosen_m_label)]
-      for w in calc_m["weeks"]:
-        st.write(
-            f"**Week {w['week_num']} ({w['date_range']}):** Vector ="
-            f" {w['vector']} | Total = ₱{w['total']:,.2f}"
-        )
       st.divider()
       st.write(f"**{chosen_m_label} Vector {code_vec_str()}:** {calc_m['vector']}")
       for cat, val in zip(CATEGORIES, calc_m["vector"]):
