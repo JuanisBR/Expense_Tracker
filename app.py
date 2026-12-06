@@ -2,8 +2,10 @@ import base64
 import datetime
 import hashlib
 import hmac
+import html
 import math
 from pathlib import Path
+import re
 import uuid
 import streamlit as st
 from supabase import create_client
@@ -17,6 +19,17 @@ def get_logo_html(filename="LOGO.png", size=46):
   return (
       f'<img src="data:image/png;base64,{b64}" alt="Logo" '
       f'style="width:{size}px;height:{size}px;object-fit:contain;border-radius:12px;flex-shrink:0;" />'
+  )
+
+
+def brand_logo_html(size=46):
+  logo = get_logo_html("LOGO.png", size)
+  if logo:
+    return logo
+  return (
+      f'<span style="font-size:{int(size * 0.85)}px;font-weight:900;'
+      "color:#ffffff;letter-spacing:-1px;line-height:1;"
+      'font-family:Poppins,sans-serif;">et</span>'
   )
 
 
@@ -54,6 +67,7 @@ def serialize_tracker_data():
 
   return {
       "user_name": st.session_state.user_name,
+      "profile_complete": bool(st.session_state.get("profile_complete", False)),
       "monthly_budget": round_money(st.session_state.monthly_budget),
       "weekly_budget": round_money(st.session_state.weekly_budget),
       "weekly_budget_set": st.session_state.weekly_budget_set,
@@ -68,6 +82,8 @@ def serialize_tracker_data():
 def load_tracker_data(data):
   data = data or {}
   st.session_state.user_name = data.get("user_name") or ""
+  # Accounts saved before this flag existed already finished profile setup.
+  st.session_state.profile_complete = bool(data.get("profile_complete", True))
   raw_monthly = float(data.get("monthly_budget") or 20000.0)
   st.session_state.monthly_budget = (
       round_money(raw_monthly) if raw_monthly >= 0 else 20000.0
@@ -679,10 +695,14 @@ if "logged_in" not in st.session_state:
   st.session_state.logged_in = False
 if "auth_username" not in st.session_state:
   st.session_state.auth_username = ""
+if "auth_view" not in st.session_state:
+  st.session_state.auth_view = "landing"
 if "page" not in st.session_state:
   st.session_state.page = "profile"
 if "user_name" not in st.session_state:
   st.session_state.user_name = ""
+if "profile_complete" not in st.session_state:
+  st.session_state.profile_complete = False
 if "monthly_budget" not in st.session_state:
   st.session_state.monthly_budget = 20000.0
 if "weekly_budget" not in st.session_state:
@@ -710,6 +730,36 @@ if "profile_msg" not in st.session_state:
   st.session_state.profile_msg = None
 if "editing_expense_id" not in st.session_state:
   st.session_state.editing_expense_id = None
+if "sidebar_tab" not in st.session_state:
+  st.session_state.sidebar_tab = "week"
+if "show_actions" not in st.session_state:
+  st.session_state.show_actions = False
+
+
+def set_sidebar_tab(tab):
+  st.session_state.sidebar_tab = tab
+
+
+def toggle_actions():
+  st.session_state.show_actions = not st.session_state.show_actions
+
+
+def sb_vector_grid(v):
+  vals = list(v or [0, 0, 0, 0])
+  head = "".join(
+      f'<div style="font-weight: 800; color: {CAT_COLORS[c]};">{CAT_CODES[c]}</div>'
+      for c in CATEGORIES
+  )
+  body = "".join(f'<div style="color: #f5f5f7;">{x}</div>' for x in vals)
+  return (
+      '<div style="display: grid; grid-template-columns: repeat(4, 1fr);'
+      " text-align: center; background: #1c1c1e; border: 1px solid"
+      " rgba(255, 255, 255, 0.08); border-radius: 10px; padding: 6px 2px;"
+      ' margin-top: 4px; font-size: 0.8rem;">'
+      + head
+      + body
+      + "</div>"
+  )
 
 
 def rebuild_active_cat_vectors():
@@ -1303,127 +1353,975 @@ def hud_user_profile():
     st.write("Lauren Gillianne Closas")
 
 
-if not st.session_state.logged_in:
-  logo_html = get_logo_html("LOGO.png", size=72)
-  login_header_html = (
-      f'<div style="display: flex; align-items: center; gap: 16px; margin-bottom: 8px;">'
-      f"{logo_html}"
-      f'<div><span style="font-size: 3.6rem; font-weight: 900; color: #30d158; letter-spacing: 1px; line-height: 1;">E.T</span>'
-      f'<span style="font-size: 1.55rem; font-weight: 700; color: #8e8e93; margin-left: 10px;">Expense Tracker</span></div>'
-      f"</div>"
+@st.dialog("Week Options")
+def hud_card_menu(week_num, date_label, status_text, remaining_monthly):
+  st.write(f"**Week {week_num}** ({date_label})")
+  st.info(status_text)
+  st.write(f"**Left this month:** ₱{remaining_monthly:,.2f}")
+  st.caption(f"Account: @{st.session_state.auth_username}")
+  if st.button(
+      "Edit Profile Details",
+      key="dlg_card_edit_profile",
+      use_container_width=True,
+  ):
+    st.session_state.page = "profile"
+    st.rerun()
+
+
+TRACKER_CSS = """
+.stApp {
+    background: radial-gradient(ellipse 70% 50% at 8% 108%, rgba(36, 74, 38, 0.32), transparent 70%), linear-gradient(180deg, #0a0d0a 0%, #0d120d 100%) !important;
+}
+.stApp [data-testid="stAppViewContainer"],
+.stApp [data-testid="stHeader"] {
+    background: transparent !important;
+}
+.stApp section[data-testid="stSidebar"] {
+    background: #151715 !important;
+    border-right: 1px solid rgba(255, 255, 255, 0.05) !important;
+}
+.stApp section[data-testid="stSidebar"] [data-testid="stSidebarContent"] {
+    background: transparent !important;
+}
+div[data-testid="stElementContainer"]:has(.budget-card-marker),
+div[data-testid="stElementContainer"]:has(.sb-footer-marker),
+div.element-container:has(.budget-card-marker),
+div.element-container:has(.sb-footer-marker) {
+    display: none !important;
+}
+
+.hello-title {
+    font-size: 2.3rem;
+    font-weight: 800;
+    letter-spacing: -0.8px;
+    line-height: 1.1;
+    color: #ffffff !important;
+    margin-bottom: 2px;
+}
+
+/* ---- budget card ---- */
+div[data-testid="stHorizontalBlock"]:has(.budget-card-marker) {
+    position: relative !important;
+    background: #141915 !important;
+    border: 1px solid rgba(255, 255, 255, 0.07) !important;
+    border-radius: 26px !important;
+    padding: 22px 26px !important;
+    margin: 8px 0 14px 0 !important;
+    gap: 0 !important;
+    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35);
+}
+div[data-testid="stHorizontalBlock"]:has(.budget-card-full-marker) {
+    border-color: rgba(255, 55, 95, 0.45) !important;
+    box-shadow: 0 0 16px rgba(255, 55, 95, 0.12) !important;
+}
+div[data-testid="stHorizontalBlock"]:has(.budget-card-marker) .ring-foot {
+    padding-right: 54px;
+}
+.bc-head {
+    padding-right: 44px;
+    margin-bottom: 2px;
+}
+@media (min-width: 769px) {
+    div[data-testid="stHorizontalBlock"]:has(.budget-card-marker) .ring-foot {
+        grid-template-columns: repeat(4, 1fr);
+    }
+}
+
+.stApp .st-key-btn_card_menu {
+    position: absolute !important;
+    top: 10px;
+    right: 18px;
+    width: auto !important;
+    z-index: 3;
+}
+.stApp .st-key-btn_card_menu div.stButton > button,
+.stApp .st-key-btn_card_menu div.stButton > button:hover:not(:disabled),
+.stApp .st-key-btn_card_menu div.stButton > button:active:not(:disabled) {
+    background: transparent !important;
+    color: #8e978e !important;
+    border: none !important;
+    box-shadow: none !important;
+    filter: none !important;
+    transform: none !important;
+    width: auto !important;
+    min-height: 0 !important;
+    height: 30px !important;
+    padding: 0 10px !important;
+    font-size: 1.3rem !important;
+    font-weight: 700 !important;
+    line-height: 1 !important;
+    letter-spacing: 0 !important;
+}
+.stApp .st-key-btn_card_menu div.stButton > button:hover:not(:disabled) {
+    color: #ffffff !important;
+}
+.stApp .st-key-btn_card_plus {
+    position: absolute !important;
+    right: 20px;
+    bottom: 18px;
+    width: auto !important;
+    z-index: 3;
+}
+.stApp .st-key-btn_card_plus div.stButton > button {
+    width: 40px !important;
+    height: 40px !important;
+    min-height: 40px !important;
+    padding: 0 !important;
+    border-radius: 50% !important;
+    display: flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+}
+.stApp .st-key-btn_card_plus div.stButton > button p {
+    font-size: 1.5rem !important;
+    line-height: 1 !important;
+    margin: 0 !important;
+}
+
+@media (max-width: 768px) {
+    div[data-testid="stHorizontalBlock"]:has(.budget-card-marker) {
+        padding: 18px 16px 64px 16px !important;
+    }
+    div[data-testid="stHorizontalBlock"]:has(.budget-card-marker) .ring-foot {
+        padding-right: 0;
+    }
+    .hello-title {
+        font-size: 1.8rem;
+    }
+}
+
+/* ---- sidebar ---- */
+.sb-logo {
+    line-height: 0;
+    padding: 2px 0 10px 2px;
+}
+.sb-heading {
+    font-size: 0.7rem;
+    font-weight: 700;
+    letter-spacing: 0.9px;
+    text-transform: uppercase;
+    color: #8e978e !important;
+    margin: 10px 0 2px 0;
+}
+.stApp .st-key-tab_week_active div.stButton > button,
+.stApp .st-key-tab_month_active div.stButton > button,
+.stApp .st-key-tab_week_idle div.stButton > button,
+.stApp .st-key-tab_month_idle div.stButton > button {
+    border-radius: 12px !important;
+    padding: 0.45rem 0.3rem !important;
+    font-size: 0.8rem !important;
+    box-shadow: none !important;
+    filter: none !important;
+    transform: none !important;
+}
+.stApp .st-key-tab_week_idle div.stButton > button,
+.stApp .st-key-tab_month_idle div.stButton > button {
+    background: #1f231f !important;
+    color: #9aa39a !important;
+    border: 1px solid rgba(255, 255, 255, 0.06) !important;
+    font-weight: 600 !important;
+}
+.stApp .st-key-tab_week_active div.stButton > button:hover:not(:disabled),
+.stApp .st-key-tab_month_active div.stButton > button:hover:not(:disabled) {
+    transform: none !important;
+    box-shadow: none !important;
+    filter: brightness(1.05) !important;
+}
+.stApp .st-key-tab_week_idle div.stButton > button:hover:not(:disabled),
+.stApp .st-key-tab_month_idle div.stButton > button:hover:not(:disabled) {
+    background: #282d28 !important;
+    color: #ffffff !important;
+    box-shadow: none !important;
+    filter: none !important;
+    transform: none !important;
+}
+.sb-month {
+    background: #1b1f1b;
+    border: 1px solid rgba(255, 255, 255, 0.06);
+    border-radius: 12px;
+    padding: 8px 10px;
+    margin-top: 10px;
+}
+.sb-month-top {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    font-size: 0.88rem;
+    font-weight: 700;
+    color: #f5f5f7 !important;
+}
+.sb-week {
+    font-size: 0.8rem;
+    color: #8e978e !important;
+    margin-bottom: 6px;
+}
+.sb-week-title strong,
+.sb-week-total strong {
+    color: #ffffff !important;
+}
+
+.stApp section[data-testid="stSidebar"] div[data-testid="stVerticalBlock"]:has(.sb-logo):has(.sb-footer-marker) {
+    min-height: calc(100vh - 4rem);
+}
+.stApp section[data-testid="stSidebar"] div[data-testid="stHorizontalBlock"]:has(.sb-footer-marker) {
+    margin-top: auto !important;
+    position: sticky !important;
+    bottom: 8px;
+    z-index: 5;
+    background: #1d201d;
+    border: 1px solid rgba(255, 255, 255, 0.06);
+    border-radius: 16px;
+    padding: 10px 12px;
+    align-items: center !important;
+    flex-wrap: nowrap !important;
+    gap: 8px !important;
+}
+.stApp section[data-testid="stSidebar"] div[data-testid="stHorizontalBlock"]:has(.sb-footer-marker) > div:first-child {
+    flex: 1 1 auto !important;
+    width: auto !important;
+    min-width: 0 !important;
+}
+.stApp section[data-testid="stSidebar"] div[data-testid="stHorizontalBlock"]:has(.sb-footer-marker) > div:last-child {
+    flex: 0 0 36px !important;
+    width: 36px !important;
+    min-width: 36px !important;
+}
+.sb-user {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+}
+.sb-avatar {
+    position: relative;
+    width: 36px;
+    height: 36px;
+    border-radius: 50%;
+    background: #3a3f3a;
+    color: #ffffff !important;
+    font-weight: 700;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+}
+.sb-dot {
+    position: absolute;
+    right: 0;
+    bottom: 0;
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    background: #30d158;
+    border: 2px solid #1d201d;
+}
+.sb-user-text {
+    min-width: 0;
+}
+.sb-user-name {
+    font-size: 0.85rem;
+    font-weight: 700;
+    color: #ffffff !important;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+.sb-user-handle {
+    font-size: 0.7rem;
+    color: #8e978e !important;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+.stApp section[data-testid="stSidebar"] .st-key-btn_sidebar_settings div.stButton > button,
+.stApp section[data-testid="stSidebar"] .st-key-btn_sidebar_settings div.stButton > button:hover:not(:disabled) {
+    width: 34px !important;
+    height: 34px !important;
+    min-height: 34px !important;
+    padding: 0 !important;
+    border-radius: 50% !important;
+    background: #2a2e2a !important;
+    color: #cfd6cf !important;
+    font-size: 1rem !important;
+    box-shadow: none !important;
+    filter: none !important;
+    transform: none !important;
+}
+.stApp section[data-testid="stSidebar"] .st-key-btn_sidebar_settings div.stButton > button:hover:not(:disabled) {
+    background: #353a35 !important;
+    color: #ffffff !important;
+}
+"""
+
+
+# ---------------------------------------------------------------------------
+# Landing page + split-card Sign Up / Log In views
+# ---------------------------------------------------------------------------
+
+EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+
+SIGNUP_ART_SVG = """<svg xmlns="http://www.w3.org/2000/svg" width="420" height="620" viewBox="0 0 420 620">
+<defs>
+<linearGradient id="g1" x1="0" y1="1" x2="1" y2="0">
+<stop offset="0" stop-color="#0c3517"/>
+<stop offset="0.5" stop-color="#2b6a38"/>
+<stop offset="1" stop-color="#5f9b63"/>
+</linearGradient>
+<linearGradient id="g2" x1="0.1" y1="1" x2="0.9" y2="0">
+<stop offset="0" stop-color="#0d3a1a"/>
+<stop offset="0.4" stop-color="#4f9456"/>
+<stop offset="1" stop-color="#bcdca0"/>
+</linearGradient>
+<linearGradient id="fade" x1="0" y1="0" x2="0" y2="1">
+<stop offset="0" stop-color="#000" stop-opacity="0"/>
+<stop offset="1" stop-color="#000" stop-opacity="0.55"/>
+</linearGradient>
+<filter id="soft" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="5"/></filter>
+</defs>
+<rect width="420" height="620" fill="#000"/>
+<path d="M0 570 C110 530 190 400 250 250 S360 40 420 10 L420 620 L0 620 Z" fill="url(#g1)"/>
+<path d="M70 620 C120 500 230 430 290 290 S372 110 420 62 L420 620 Z" fill="url(#g2)"/>
+<path d="M70 620 C120 500 230 430 290 290 S372 110 420 62" fill="none" stroke="#e4f5cf" stroke-opacity="0.45" stroke-width="3" filter="url(#soft)"/>
+<rect y="380" width="420" height="240" fill="url(#fade)"/>
+</svg>"""
+
+LOGIN_ART_SVG = """<svg xmlns="http://www.w3.org/2000/svg" width="420" height="620" viewBox="0 0 420 620">
+<defs>
+<filter id="b1" x="-50%" y="-80%" width="200%" height="260%"><feGaussianBlur stdDeviation="16"/></filter>
+<filter id="b2" x="-50%" y="-80%" width="200%" height="260%"><feGaussianBlur stdDeviation="7"/></filter>
+<linearGradient id="lime" x1="0" y1="0" x2="1" y2="0">
+<stop offset="0" stop-color="#2f9e44" stop-opacity="0"/>
+<stop offset="0.3" stop-color="#8fcf4f"/>
+<stop offset="0.55" stop-color="#e3f58a"/>
+<stop offset="0.8" stop-color="#6cc44a"/>
+<stop offset="1" stop-color="#2f9e44" stop-opacity="0"/>
+</linearGradient>
+<radialGradient id="vig" cx="0.5" cy="0.5" r="0.75">
+<stop offset="0.55" stop-color="#000" stop-opacity="0"/>
+<stop offset="1" stop-color="#000" stop-opacity="0.65"/>
+</radialGradient>
+</defs>
+<rect width="420" height="620" fill="#000"/>
+<g transform="rotate(-42 210 310)">
+<rect x="-220" y="110" width="860" height="46" fill="#1d7a33" opacity="0.85" filter="url(#b1)"/>
+<rect x="-220" y="190" width="860" height="26" fill="#3fbf5a" opacity="0.6" filter="url(#b2)"/>
+<rect x="-220" y="250" width="860" height="150" fill="url(#lime)" filter="url(#b1)"/>
+<rect x="-220" y="292" width="860" height="46" fill="#f6ffbd" opacity="0.85" filter="url(#b2)"/>
+<rect x="-220" y="430" width="860" height="38" fill="#2fbf6a" opacity="0.75" filter="url(#b1)"/>
+<rect x="-220" y="500" width="860" height="22" fill="#47e08a" opacity="0.5" filter="url(#b2)"/>
+</g>
+<rect width="420" height="620" fill="url(#vig)"/>
+</svg>"""
+
+FULL_BLEED_CSS = """
+@import url('https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600;700;800&display=swap');
+header[data-testid="stHeader"],
+[data-testid="stToolbar"],
+[data-testid="stDecoration"],
+footer,
+#MainMenu {
+    display: none !important;
+}
+.stApp .block-container,
+.stApp [data-testid="stMainBlockContainer"] {
+    max-width: 100% !important;
+    padding: 0 !important;
+}
+.stApp [data-testid="stMarkdownContainer"],
+.stApp input,
+.stApp button,
+.stApp button p {
+    font-family: 'Poppins', sans-serif !important;
+}
+div[data-testid="stElementContainer"]:has(.auth-card-marker),
+div[data-testid="stElementContainer"]:has(.auth-right-marker),
+div.element-container:has(.auth-card-marker),
+div.element-container:has(.auth-right-marker) {
+    display: none !important;
+}
+"""
+
+LANDING_CSS = """
+.stApp {
+    background: linear-gradient(180deg, #101511 0%, #101511 26%, #182319 66%, #203121 100%) no-repeat fixed !important;
+    min-height: 100vh;
+}
+.stApp [data-testid="stAppViewContainer"],
+.stApp [data-testid="stHeader"] {
+    background: transparent !important;
+}
+.landing-logo {
+    padding: 38px 0 0 52px;
+    line-height: 0;
+}
+.landing-hero {
+    margin-top: 21vh;
+    text-align: center;
+    padding: 0 20px;
+}
+.landing-title {
+    font-size: clamp(1.9rem, 5vw, 3.2rem);
+    font-weight: 700;
+    color: #f4f6f1 !important;
+    letter-spacing: -0.5px;
+    line-height: 1.1;
+    text-transform: uppercase;
+    margin: 0 0 18px 0;
+}
+.landing-sub {
+    max-width: 440px;
+    margin: 0 auto 6px auto;
+    color: #98a698 !important;
+    font-size: 0.82rem;
+    line-height: 1.65;
+}
+.stApp .st-key-btn_get_started {
+    align-self: center !important;
+    width: auto !important;
+    margin: 0 auto !important;
+    display: flex !important;
+    justify-content: center !important;
+}
+.stApp .st-key-btn_get_started div.stButton {
+    display: flex !important;
+    justify-content: center !important;
+    width: auto !important;
+}
+.stApp .st-key-btn_get_started div.stButton > button {
+    background: #2f3b2e !important;
+    color: #ffffff !important;
+    border: 1px solid rgba(255, 255, 255, 0.05) !important;
+    border-radius: 22px !important;
+    width: 240px !important;
+    max-width: 88% !important;
+    height: 58px !important;
+    padding: 0 20px !important;
+    font-size: 0.95rem !important;
+    font-weight: 700 !important;
+    letter-spacing: 0.4px !important;
+    box-shadow: none !important;
+    filter: none !important;
+    transform: none !important;
+}
+.stApp .st-key-btn_get_started div.stButton > button:hover:not(:disabled) {
+    background: #3a4839 !important;
+    color: #ffffff !important;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35) !important;
+    filter: none !important;
+    transform: translateY(-2px) !important;
+}
+.stApp .st-key-btn_get_started div.stButton > button:active:not(:disabled) {
+    background: #2a352a !important;
+    transform: translateY(1px) scale(0.98) !important;
+}
+@media (max-width: 640px) {
+    .landing-logo {
+        padding: 24px 0 0 22px;
+    }
+    .landing-hero {
+        margin-top: 18vh;
+    }
+}
+"""
+
+AUTH_CSS = """
+.stApp {
+    background: #2b2e2b !important;
+    min-height: 100vh;
+}
+.stApp [data-testid="stAppViewContainer"],
+.stApp [data-testid="stHeader"] {
+    background: transparent !important;
+}
+
+/* ---- split card ---- */
+div[data-testid="stHorizontalBlock"]:has(.auth-card-marker) {
+    background: #141815 !important;
+    border: 1px solid rgba(255, 255, 255, 0.06) !important;
+    border-radius: 18px !important;
+    box-shadow: 0 24px 60px rgba(0, 0, 0, 0.45) !important;
+    padding: 10px !important;
+    gap: 0 !important;
+    max-width: 1000px !important;
+    width: calc(100% - 32px) !important;
+    margin: 9vh auto 0 auto !important;
+    align-items: stretch !important;
+}
+:is(div[data-testid="stColumn"], div[data-testid="column"]):has(.auth-left-marker) {
+    position: relative !important;
+    min-height: 470px;
+    border-radius: 14px;
+    overflow: hidden;
+    padding: 20px 22px !important;
+    background: #000 url("__ART__") center / cover no-repeat !important;
+}
+:is(div[data-testid="stColumn"], div[data-testid="column"]):has(.auth-right-marker) {
+    display: flex !important;
+    flex-direction: column !important;
+    justify-content: center !important;
+    padding: 28px 40px !important;
+}
+.auth-logo {
+    line-height: 0;
+}
+.auth-heading {
+    font-size: 2rem;
+    font-weight: 400;
+    color: #ffffff !important;
+    line-height: 1.15;
+    letter-spacing: -0.2px;
+    margin: 0 0 2px 0;
+}
+.auth-heading-center {
+    text-align: center;
+    margin-bottom: 14px;
+}
+.inline-text {
+    font-size: 0.78rem;
+    color: #a8b2a8 !important;
+    white-space: nowrap;
+}
+.stApp div[data-testid="stMarkdownContainer"]:has(.inline-text) p {
+    margin: 0 !important;
+}
+
+/* ---- Back pill ---- */
+.stApp .st-key-btn_auth_back {
+    position: absolute !important;
+    top: 20px;
+    right: 20px;
+    width: auto !important;
+    z-index: 3;
+}
+.stApp .st-key-btn_auth_back div.stButton > button {
+    background: rgba(255, 255, 255, 0.22) !important;
+    color: #ffffff !important;
+    border: none !important;
+    border-radius: 999px !important;
+    padding: 3px 14px !important;
+    height: auto !important;
+    min-height: 0 !important;
+    width: auto !important;
+    font-size: 0.66rem !important;
+    font-weight: 500 !important;
+    letter-spacing: 0.2px !important;
+    box-shadow: none !important;
+    filter: none !important;
+    transform: none !important;
+    backdrop-filter: blur(4px);
+}
+.stApp .st-key-btn_auth_back div.stButton > button p {
+    font-size: 0.66rem !important;
+    margin: 0 !important;
+}
+.stApp .st-key-btn_auth_back div.stButton > button:hover:not(:disabled) {
+    background: rgba(255, 255, 255, 0.36) !important;
+    color: #ffffff !important;
+    box-shadow: none !important;
+    filter: none !important;
+    transform: none !important;
+}
+
+/* ---- inputs ---- */
+.stApp [data-testid="stTextInput"] div[data-baseweb="input"],
+.stApp [data-testid="stTextInput"] div[data-baseweb="input"] > div,
+.stApp [data-testid="stTextInput"] div[data-baseweb="base-input"] {
+    background: #242a24 !important;
+    border-radius: 8px !important;
+    border-color: transparent !important;
+}
+.stApp [data-testid="stTextInput"] div[data-baseweb="input"] {
+    border: 1px solid transparent !important;
+}
+.stApp [data-testid="stTextInput"] div[data-baseweb="input"]:focus-within {
+    border-color: rgba(120, 190, 110, 0.55) !important;
+}
+.stApp [data-testid="stTextInput"] input {
+    background: transparent !important;
+    color: #e8ede8 !important;
+    font-size: 0.82rem !important;
+    padding: 12px 14px !important;
+    height: 44px !important;
+}
+.stApp [data-testid="stTextInput"] input::placeholder {
+    color: #6d776d !important;
+    opacity: 1 !important;
+}
+
+/* ---- primary auth buttons ---- */
+.stApp .st-key-btn_signup_submit,
+.stApp .st-key-btn_login_submit {
+    margin-top: 18px;
+}
+.stApp .st-key-btn_signup_submit div.stButton > button,
+.stApp .st-key-btn_login_submit div.stButton > button {
+    background: #273425 !important;
+    color: #f2f5f0 !important;
+    border: 1px solid rgba(255, 255, 255, 0.04) !important;
+    border-radius: 8px !important;
+    height: 46px !important;
+    width: 100% !important;
+    padding: 0 16px !important;
+    font-size: 0.82rem !important;
+    font-weight: 500 !important;
+    letter-spacing: 0.2px !important;
+    box-shadow: none !important;
+    filter: none !important;
+    transform: none !important;
+}
+.stApp .st-key-btn_signup_submit div.stButton > button:hover:not(:disabled),
+.stApp .st-key-btn_login_submit div.stButton > button:hover:not(:disabled) {
+    background: #304030 !important;
+    color: #ffffff !important;
+    box-shadow: none !important;
+    filter: none !important;
+    transform: none !important;
+}
+.stApp .st-key-btn_signup_submit div.stButton > button:active:not(:disabled),
+.stApp .st-key-btn_login_submit div.stButton > button:active:not(:disabled) {
+    background: #223020 !important;
+    transform: scale(0.99) !important;
+}
+
+/* ---- inline text + link rows ---- */
+div[data-testid="stHorizontalBlock"]:has(.inline-link-marker):not(:has(div[data-testid="stHorizontalBlock"] .inline-link-marker)) {
+    flex-wrap: nowrap !important;
+    align-items: center !important;
+    justify-content: flex-start !important;
+    gap: 6px !important;
+}
+div[data-testid="stHorizontalBlock"]:has(.inline-link-marker):not(:has(div[data-testid="stHorizontalBlock"] .inline-link-marker)) > div {
+    width: auto !important;
+    flex: 0 0 auto !important;
+    min-width: 0 !important;
+}
+div[data-testid="stHorizontalBlock"]:has(.inline-link-marker):not(:has(div[data-testid="stHorizontalBlock"] .inline-link-marker)) [data-testid="stVerticalBlock"] {
+    gap: 0 !important;
+}
+div[data-testid="stHorizontalBlock"]:has(.inline-link-marker):not(:has(div[data-testid="stHorizontalBlock"] .inline-link-marker)) p {
+    margin: 0 !important;
+}
+div[data-testid="stHorizontalBlock"]:has(.inline-center-marker):not(:has(div[data-testid="stHorizontalBlock"] .inline-link-marker)) {
+    justify-content: center !important;
+}
+.stApp .st-key-btn_goto_login div.stButton > button,
+.stApp .st-key-btn_goto_signup div.stButton > button,
+.stApp .st-key-btn_goto_login div.stButton > button:hover:not(:disabled),
+.stApp .st-key-btn_goto_signup div.stButton > button:hover:not(:disabled),
+.stApp .st-key-btn_goto_login div.stButton > button:active:not(:disabled),
+.stApp .st-key-btn_goto_signup div.stButton > button:active:not(:disabled) {
+    background: transparent !important;
+    color: #1ea7e1 !important;
+    border: none !important;
+    border-radius: 0 !important;
+    padding: 0 !important;
+    min-height: 0 !important;
+    height: 1.5rem !important;
+    line-height: 1.5rem !important;
+    width: auto !important;
+    font-size: 0.78rem !important;
+    font-weight: 500 !important;
+    letter-spacing: 0 !important;
+    text-decoration: underline !important;
+    box-shadow: none !important;
+    filter: none !important;
+    transform: none !important;
+}
+.stApp .st-key-btn_goto_login div.stButton > button:hover:not(:disabled),
+.stApp .st-key-btn_goto_signup div.stButton > button:hover:not(:disabled) {
+    color: #6fd0f5 !important;
+}
+.stApp .st-key-btn_goto_login div.stButton > button p,
+.stApp .st-key-btn_goto_signup div.stButton > button p,
+.stApp .st-key-btn_goto_login div.stButton > button div,
+.stApp .st-key-btn_goto_signup div.stButton > button div {
+    font-size: 0.78rem !important;
+    line-height: 1.5rem !important;
+    margin: 0 !important;
+    color: #1ea7e1 !important;
+}
+.stApp .st-key-btn_goto_login,
+.stApp .st-key-btn_goto_signup {
+    height: 1.5rem !important;
+    display: flex !important;
+    align-items: center !important;
+}
+.stApp .inline-text {
+    display: inline-block;
+    line-height: 1.5rem !important;
+    position: relative;
+    top: -6px;
+}
+
+@media (max-width: 640px) {
+    div[data-testid="stHorizontalBlock"]:has(.auth-card-marker) {
+        margin-top: 4vh !important;
+    }
+    :is(div[data-testid="stColumn"], div[data-testid="column"]):has(.auth-left-marker) {
+        min-height: 170px !important;
+    }
+    :is(div[data-testid="stColumn"], div[data-testid="column"]):has(.auth-right-marker) {
+        padding: 22px 14px !important;
+    }
+    .auth-heading {
+        font-size: 1.6rem;
+    }
+}
+"""
+
+
+def set_auth_view(view):
+  st.session_state.auth_view = view
+
+
+def svg_data_uri(svg):
+  return "data:image/svg+xml;base64," + base64.b64encode(
+      svg.encode("utf-8")
+  ).decode("ascii")
+
+
+def fetch_user_row(username):
+  res = (
+      supabase.table("users").select("*").eq("username", username).execute()
   )
-  st.markdown(login_header_html, unsafe_allow_html=True)
-  st.write("Log in or create an account to save your records across sessions.")
+  for row in res.data or []:
+    if row.get("username") == username:
+      return row
+  return None
 
-  tab_login, tab_signup = st.tabs(["Log In", "Sign Up"])
 
-  with tab_login:
-    login_user = st.text_input("Username", key="login_user").strip()
-    show_login_pass = st.checkbox("Show password", key="chk_show_login_pass")
-    login_pass = st.text_input(
-        "Password",
-        type="default" if show_login_pass else "password",
-        key="login_pass",
+def complete_login(user_row):
+  st.session_state.logged_in = True
+  st.session_state.auth_username = user_row.get("username")
+  saved_data = user_row.get("tracker_data") or {}
+  if saved_data.get("user_name"):
+    load_tracker_data(saved_data)
+    st.session_state.page = (
+        "tracker" if st.session_state.profile_complete else "profile"
+    )
+  else:
+    st.session_state.page = "profile"
+  st.rerun()
+
+
+def render_landing():
+  st.markdown(
+      "<style>" + FULL_BLEED_CSS + LANDING_CSS + "</style>",
+      unsafe_allow_html=True,
+  )
+  st.markdown(
+      f'<div class="landing-logo">{brand_logo_html(46)}</div>',
+      unsafe_allow_html=True,
+  )
+  st.markdown(
+      '<div class="landing-hero">'
+      '<div class="landing-title">Save some extra today!</div>'
+      '<div class="landing-sub">Track every peso, set weekly budgets, and see'
+      " exactly where your money goes, all in one simple dashboard.</div>"
+      "</div>",
+      unsafe_allow_html=True,
+  )
+  st.button(
+      "GET STARTED",
+      key="btn_get_started",
+      on_click=set_auth_view,
+      args=("signup",),
+  )
+
+
+def render_signup_form():
+  st.markdown(
+      '<div class="auth-heading">Create an account</div>',
+      unsafe_allow_html=True,
+  )
+  link_text_col, link_btn_col = st.columns(2)
+  with link_text_col:
+    st.markdown(
+        '<span class="inline-link-marker"></span>'
+        '<span class="inline-text">Already have an account?</span>',
+        unsafe_allow_html=True,
+    )
+  with link_btn_col:
+    st.button(
+        "Log in",
+        key="btn_goto_login",
+        on_click=set_auth_view,
+        args=("login",),
     )
 
-    if st.button("Log In", key="btn_login", type="primary"):
-      if not login_user or not login_pass:
-        st.warning("Enter both username and password.")
-      else:
-        try:
-          res = (
-              supabase.table("users")
-              .select("*")
-              .eq("username", login_user)
-              .execute()
+  fn_col, ln_col = st.columns(2)
+  with fn_col:
+    first_name = st.text_input(
+        "First Name",
+        key="signup_first",
+        placeholder="First Name",
+        label_visibility="collapsed",
+    )
+  with ln_col:
+    last_name = st.text_input(
+        "Last Name",
+        key="signup_last",
+        placeholder="Last Name",
+        label_visibility="collapsed",
+    )
+  email = st.text_input(
+      "Email",
+      key="signup_email",
+      placeholder="Email",
+      label_visibility="collapsed",
+  )
+  password = st.text_input(
+      "Password",
+      type="password",
+      key="signup_pass",
+      placeholder="Enter your password",
+      label_visibility="collapsed",
+  )
+
+  if st.button("Create account", key="btn_signup_submit"):
+    first_name = first_name.strip()
+    last_name = last_name.strip()
+    email = email.strip().lower()
+    if not first_name or not last_name or not email or not password:
+      st.warning("Fill out all fields.")
+    elif not EMAIL_RE.match(email):
+      st.warning("Enter a valid email address.")
+    elif len(password) < 4:
+      st.warning("Password must be at least 4 characters.")
+    else:
+      try:
+        if fetch_user_row(email) is not None:
+          st.error("That email is already registered. Try logging in.")
+        else:
+          st.session_state.user_name = f"{first_name} {last_name}".strip()
+          st.session_state.profile_complete = False
+          st.session_state.monthly_budget = 20000.0
+          st.session_state.weekly_budget = 0.0
+          st.session_state.weekly_budget_set = False
+          st.session_state.week_start_date = datetime.date(2026, 11, 23)
+          st.session_state.week_counter = 1
+          st.session_state.active_cat_vectors = {c: [] for c in CATEGORIES}
+          st.session_state.active_entries = []
+          st.session_state.saved_weeks = []
+
+          supabase.table("users").insert({
+              "username": email,
+              "password_hash": hash_password(password),
+              "tracker_data": serialize_tracker_data(),
+          }).execute()
+
+          st.session_state.logged_in = True
+          st.session_state.auth_username = email
+          st.session_state.page = "profile"
+          st.rerun()
+      except Exception as e:
+        st.error(f"Sign up failed: {e}")
+
+
+def render_login_form():
+  st.markdown(
+      '<div class="auth-heading auth-heading-center">Welcome Back!</div>',
+      unsafe_allow_html=True,
+  )
+  email = st.text_input(
+      "Email",
+      key="login_email",
+      placeholder="Email",
+      label_visibility="collapsed",
+  )
+  password = st.text_input(
+      "Password",
+      type="password",
+      key="login_pass",
+      placeholder="Enter your password",
+      label_visibility="collapsed",
+  )
+
+  if st.button("Log In", key="btn_login_submit"):
+    login_user = email.strip()
+    if not login_user or not password:
+      st.warning("Enter both email and password.")
+    else:
+      try:
+        user_row = fetch_user_row(login_user)
+        if user_row is None and login_user.lower() != login_user:
+          user_row = fetch_user_row(login_user.lower())
+        if user_row is None:
+          st.error("Account not found.")
+        elif not verify_password(password, user_row.get("password_hash")):
+          st.error("Wrong password.")
+        else:
+          complete_login(user_row)
+      except Exception as e:
+        err_text = str(e)
+        if "10060" in err_text or "timed out" in err_text.lower():
+          st.error(
+              "Login timed out reaching Supabase. Check if your Supabase"
+              " project is paused or if your network/VPN is blocking the"
+              " connection."
           )
-          matched_rows = [
-              row
-              for row in (res.data or [])
-              if row.get("username") == login_user
-          ]
-          if not matched_rows:
-            st.error("Account not found.")
-          else:
-            user_row = matched_rows[0]
-            if not verify_password(login_pass, user_row.get("password_hash")):
-              st.error("Wrong password.")
-            else:
-              st.session_state.logged_in = True
-              st.session_state.auth_username = login_user
-              saved_data = user_row.get("tracker_data") or {}
-              if saved_data.get("user_name"):
-                load_tracker_data(saved_data)
-                st.session_state.page = "tracker"
-              else:
-                st.session_state.page = "profile"
-              st.rerun()
-        except Exception as e:
-          err_text = str(e)
-          if "10060" in err_text or "timed out" in err_text.lower():
-            st.error(
-                "Login timed out reaching Supabase. Check if your Supabase"
-                " project is paused or if your network/VPN is blocking the"
-                " connection."
-            )
-          else:
-            st.error(f"Login failed: {e}")
+        else:
+          st.error(f"Login failed: {e}")
 
-  with tab_signup:
-    new_user = st.text_input("Choose a Username", key="signup_user").strip()
-    show_signup_pass = st.checkbox("Show password", key="chk_show_signup_pass")
-    signup_pass_type = "default" if show_signup_pass else "password"
-    new_pass = st.text_input(
-        "Choose a Password", type=signup_pass_type, key="signup_pass"
+  link_text_col, link_btn_col = st.columns(2)
+  with link_text_col:
+    st.markdown(
+        '<span class="inline-link-marker inline-center-marker"></span>'
+        '<span class="inline-text">New here?</span>',
+        unsafe_allow_html=True,
     )
-    confirm_pass = st.text_input(
-        "Confirm Password", type=signup_pass_type, key="signup_confirm"
+  with link_btn_col:
+    st.button(
+        "Create an account",
+        key="btn_goto_signup",
+        on_click=set_auth_view,
+        args=("signup",),
     )
 
-    if st.button("Create Account", key="btn_signup", type="primary"):
-      if not new_user or not new_pass:
-        st.warning("Fill out all fields.")
-      elif len(new_pass) < 4:
-        st.warning("Password must be at least 4 characters.")
-      elif new_pass != confirm_pass:
-        st.error("Passwords do not match.")
-      else:
-        try:
-          existing = (
-              supabase.table("users")
-              .select("username")
-              .eq("username", new_user)
-              .execute()
-          )
-          exact_existing = [
-              row
-              for row in (existing.data or [])
-              if row.get("username") == new_user
-          ]
-          if exact_existing:
-            st.error("Username already taken. Pick another one.")
-          else:
-            st.session_state.logged_in = True
-            st.session_state.auth_username = new_user
-            st.session_state.user_name = ""
-            st.session_state.monthly_budget = 20000.0
-            st.session_state.weekly_budget = 0.0
-            st.session_state.weekly_budget_set = False
-            st.session_state.week_start_date = datetime.date(2026, 11, 23)
-            st.session_state.week_counter = 1
-            st.session_state.active_cat_vectors = {c: [] for c in CATEGORIES}
-            st.session_state.active_entries = []
-            st.session_state.saved_weeks = []
-            st.session_state.page = "profile"
 
-            supabase.table("users").insert({
-                "username": new_user,
-                "password_hash": hash_password(new_pass),
-                "tracker_data": serialize_tracker_data(),
-            }).execute()
-            st.rerun()
-        except Exception as e:
-          st.error(f"Sign up failed: {e}")
+def render_auth_card(view):
+  art_uri = svg_data_uri(SIGNUP_ART_SVG if view == "signup" else LOGIN_ART_SVG)
+  st.markdown(
+      "<style>"
+      + FULL_BLEED_CSS
+      + AUTH_CSS.replace("__ART__", art_uri)
+      + "</style>",
+      unsafe_allow_html=True,
+  )
+
+  left, right = st.columns([0.9, 1.1])
+  with left:
+    st.markdown(
+        '<span class="auth-card-marker auth-left-marker"></span>',
+        unsafe_allow_html=True,
+    )
+    st.markdown(
+        f'<div class="auth-logo">{brand_logo_html(44)}</div>',
+        unsafe_allow_html=True,
+    )
+    st.button(
+        "Back",
+        key="btn_auth_back",
+        on_click=set_auth_view,
+        args=("landing",),
+    )
+  with right:
+    st.markdown(
+        '<span class="auth-right-marker"></span>', unsafe_allow_html=True
+    )
+    if view == "signup":
+      render_signup_form()
+    else:
+      render_login_form()
+
+
+if not st.session_state.logged_in:
+  if st.session_state.auth_view == "signup":
+    render_auth_card("signup")
+  elif st.session_state.auth_view == "login":
+    render_auth_card("login")
+  else:
+    render_landing()
 
 elif st.session_state.page == "profile":
   logo_html = get_logo_html("LOGO.png", size=54)
@@ -1475,6 +2373,7 @@ elif st.session_state.page == "profile":
         st.session_state.weekly_budget = st.session_state.monthly_budget
         st.session_state.weekly_budget_set = st.session_state.weekly_budget > 0
       st.session_state.week_start_date = start_date_input
+      st.session_state.profile_complete = True
       st.session_state.page = "tracker"
       sync_to_db()
       st.rerun()
@@ -1506,82 +2405,144 @@ elif st.session_state.page == "tracker":
   current_week_vec = compute_weekly_vector(st.session_state.active_cat_vectors)
   total_weekly_spent = category_dot_product_total(current_week_vec)
 
-  with st.sidebar:
-    sidebar_logo = get_logo_html("LOGO.png", size=56)
-    sidebar_header_html = (
-        f'<div style="display: flex; align-items: center; gap: 12px; margin-top: 4px; margin-bottom: 4px;">'
-        f"{sidebar_logo}"
-        f'<span style="font-size: 1.65rem; font-weight: 900; color: #30d158; letter-spacing: 0.3px; line-height: 1.08;">E.T • Expense Record</span>'
-        f"</div>"
-    )
-    st.markdown(sidebar_header_html, unsafe_allow_html=True)
-    st.caption(f"Account: @{st.session_state.auth_username}")
+  all_weeks = list(st.session_state.saved_weeks or [])
+  all_weeks.append({
+      "week_num": current_week_num,
+      "date_range": (
+          f"{start_date.strftime('%b %d')} - {end_date.strftime('%b %d, %Y')}"
+          " (Active)"
+      ),
+      "start_date": start_date,
+      "vector": current_week_vec,
+      "total": total_weekly_spent,
+      "entries": list(st.session_state.active_entries or []),
+  })
 
+  months_list = []
+  for m_idx in range(0, len(all_weeks), 4):
+    chunk = all_weeks[m_idx : m_idx + 4]
+    m_vec = [0.0, 0.0, 0.0, 0.0]
+    for w in chunk:
+      m_vec = add_vectors(m_vec, w.get("vector") or [0.0, 0.0, 0.0, 0.0])
+    m_total = category_dot_product_total(m_vec)
+    months_list.append({
+        "month_num": (m_idx // 4) + 1,
+        "weeks": chunk,
+        "vector": m_vec,
+        "total": m_total,
+    })
+
+
+  with st.sidebar:
     st.markdown(
-        '<div class="sidebar-profile-marker" style="display: none;"></div>',
+        f'<div class="sb-logo">{brand_logo_html(34)}</div>',
         unsafe_allow_html=True,
     )
-    if st.button(
-        "Profile",
-        key="btn_sidebar_profile",
-        help="Profile",
-    ):
-      st.session_state.profile_view = "Info"
-      st.session_state.profile_msg = None
-      hud_user_profile()
 
-    st.divider()
+    active_tab = st.session_state.sidebar_tab
+    tab_week_col, tab_month_col = st.columns(2)
+    with tab_week_col:
+      st.button(
+          "Current Week",
+          key="tab_week_active" if active_tab == "week" else "tab_week_idle",
+          on_click=set_sidebar_tab,
+          args=("week",),
+          use_container_width=True,
+      )
+    with tab_month_col:
+      st.button(
+          "Monthly",
+          key="tab_month_active" if active_tab == "month" else "tab_month_idle",
+          on_click=set_sidebar_tab,
+          args=("month",),
+          use_container_width=True,
+      )
 
-    st.subheader(f"Week {st.session_state.week_counter} (Current)")
-    if not st.session_state.active_entries:
-      st.caption("No expenses logged this week yet.")
+    if active_tab == "week":
+      st.markdown(
+          f'<div class="sb-heading">Week {st.session_state.week_counter}'
+          " (Current)</div>",
+          unsafe_allow_html=True,
+      )
+      if not st.session_state.active_entries:
+        st.caption("No expenses logged this week yet.")
+      else:
+        for idx, item in enumerate(st.session_state.active_entries):
+          rec_col, del_col = st.columns([4, 1])
+          with rec_col:
+            st.write(
+                f"**{item['name']}** - ₱{item['price']:,.2f}"
+                f" [{CAT_CODES[item['category']]}]"
+            )
+          with del_col:
+            if st.button("🗑️", key=f"sidebar_del_{idx}", help="Delete expense"):
+              hud_confirm_delete_expense(idx, item.get("id"))
     else:
-      for idx, item in enumerate(st.session_state.active_entries):
-        rec_col, del_col = st.columns([4, 1])
-        with rec_col:
-          st.write(
-              f"**{item['name']}** - ₱{item['price']:,.2f}"
-              f" [{CAT_CODES[item['category']]}]"
-          )
-        with del_col:
-          if st.button("🗑️", key=f"sidebar_del_{idx}", help="Delete expense"):
-            hud_confirm_delete_expense(idx, item.get("id"))
+      st.markdown(
+          '<div class="sb-heading">Monthly Breakdown</div>',
+          unsafe_allow_html=True,
+      )
+      for m_data in months_list:
+        st.markdown(
+            '<div class="sb-month">'
+            '<div class="sb-month-top">'
+            f'<span>Month {m_data["month_num"]}</span>'
+            f'<strong>₱{m_data["total"]:,.2f}</strong>'
+            "</div>"
+            + sb_vector_grid(m_data["vector"])
+            + "</div>",
+            unsafe_allow_html=True,
+        )
+        for w_pos, w_rec in enumerate(m_data["weeks"]):
+          g_idx = (m_data["month_num"] - 1) * 4 + w_pos
+          is_active_week = g_idx >= len(st.session_state.saved_weeks)
+          w_col, w_del_col = st.columns([4, 1])
+          with w_col:
+            st.markdown(
+                '<div class="sb-week">'
+                '<div class="sb-week-title">'
+                f'<strong>Week {w_rec["week_num"]}</strong>'
+                f' - {w_rec["date_range"]}</div>'
+                f'<div class="sb-week-total">Total: <strong>₱{w_rec["total"]:,.2f}</strong></div>'
+                + sb_vector_grid(w_rec.get("vector"))
+                + "</div>",
+                unsafe_allow_html=True,
+            )
+          with w_del_col:
+            if not is_active_week:
+              if st.button(
+                  "🗑️",
+                  key=f"saved_week_del_{g_idx}",
+                  help="Delete recorded week",
+              ):
+                hud_confirm_delete_week(g_idx)
 
-    st.divider()
-    st.subheader("Finished Weeks")
-    if not st.session_state.saved_weeks:
-      st.caption("No finished weeks yet. Finish a week to record it here.")
-    else:
-      for w_idx, rec in enumerate(st.session_state.saved_weeks):
-        w_col, w_del_col = st.columns([4, 1])
-        with w_col:
-          st.write(f"**Week {rec['week_num']}** - {rec['date_range']}")
-          v = rec.get("vector") or [0, 0, 0, 0]
-          w_total = rec["total"]
-          food_color = CAT_COLORS["Food"]
-          trans_color = CAT_COLORS["Transportation"]
-          bills_color = CAT_COLORS["Bills"]
-          others_color = CAT_COLORS["Others"]
-          saved_week_card_html = (
-              '<div style="font-size: 0.84rem; color: #8e8e93; margin-bottom: 6px;">'
-              f'<div>Total: <strong style="color: #ffffff;">₱{w_total:,.2f}</strong></div>'
-              '<div style="display: grid; grid-template-columns: repeat(4, 1fr); text-align: center; background: #1c1c1e; border: 1px solid rgba(255, 255, 255, 0.08); border-radius: 10px; padding: 6px 2px; margin-top: 4px;">'
-              f'<div style="font-weight: 800; color: {food_color};">F</div>'
-              f'<div style="font-weight: 800; color: {trans_color};">T</div>'
-              f'<div style="font-weight: 800; color: {bills_color};">B</div>'
-              f'<div style="font-weight: 800; color: {others_color};">O</div>'
-              f'<div style="color: #f5f5f7;">{v[0]}</div>'
-              f'<div style="color: #f5f5f7;">{v[1]}</div>'
-              f'<div style="color: #f5f5f7;">{v[2]}</div>'
-              f'<div style="color: #f5f5f7;">{v[3]}</div>'
-              "</div></div>"
-          )
-          st.markdown(saved_week_card_html, unsafe_allow_html=True)
-        with w_del_col:
-          if st.button(
-              "🗑️", key=f"saved_week_del_{w_idx}", help="Delete recorded week"
-          ):
-            hud_confirm_delete_week(w_idx)
+    foot_name = (st.session_state.user_name or "").strip() or (
+        st.session_state.auth_username or ""
+    )
+    foot_initial = (foot_name[:1] or "?").upper()
+    foot_left, foot_right = st.columns([5, 1])
+    with foot_left:
+      st.markdown(
+          '<div class="sb-user">'
+          f'<div class="sb-avatar">{html.escape(foot_initial)}'
+          '<span class="sb-dot"></span></div>'
+          '<div class="sb-user-text">'
+          f'<div class="sb-user-name">{html.escape(foot_name)}</div>'
+          f'<div class="sb-user-handle">@{html.escape(st.session_state.auth_username or "")}</div>'
+          "</div></div>",
+          unsafe_allow_html=True,
+      )
+    with foot_right:
+      st.markdown(
+          '<span class="sb-footer-marker"></span>', unsafe_allow_html=True
+      )
+      if st.button(
+          "⚙", key="btn_sidebar_settings", help="Profile & settings"
+      ):
+        st.session_state.profile_view = "Info"
+        st.session_state.profile_msg = None
+        hud_user_profile()
 
   remaining = round_money(total_weekly_budget - total_weekly_spent)
   remaining_monthly_now = max(
@@ -1617,8 +2578,15 @@ elif st.session_state.page == "tracker":
   progress_opacity = 1 if fill_pct > 0 else 0
   cap_deg = (fill_pct / 100.0) * 360
 
+  st.markdown("<style>" + TRACKER_CSS + "</style>", unsafe_allow_html=True)
+
+  raw_user_name = (st.session_state.user_name or "").strip()
+  if raw_user_name:
+    greet_name = raw_user_name.split()[0]
+  else:
+    greet_name = (st.session_state.auth_username or "").split("@")[0] or "there"
   st.markdown(
-      '<div class="app-title">Summary</div>',
+      f'<div class="hello-title">Hello, {html.escape(greet_name)}!</div>',
       unsafe_allow_html=True,
   )
 
@@ -1638,13 +2606,27 @@ elif st.session_state.page == "tracker":
       if has_weekly_budget
       else "Set a weekly budget to start"
   )
-  card_extra_cls = " ring-card-full" if is_full_or_over else ""
   svg_extra_cls = " ring-full-red" if is_full_or_over else ""
 
-  ring_card_html = (
-      f'<div class="ring-card{card_extra_cls}">'
-      '<div class="ring-head">'
-      '<span class="ring-week">Budget Ring</span>'
+  if not has_weekly_budget:
+    status_text = (
+        "No weekly budget set yet. Use 'Set Budget Per Week' to start."
+    )
+  elif total_weekly_spent > total_weekly_budget:
+    status_text = (
+        "Overspent this week by"
+        f" ₱{round_money(total_weekly_spent - total_weekly_budget):,.2f}."
+    )
+  elif total_weekly_spent == total_weekly_budget:
+    status_text = "Weekly budget 100% used."
+  else:
+    status_text = (
+        f"₱{remaining:,.2f} left of ₱{total_weekly_budget:,.2f}"
+        f" ({fill_pct:.0f}% used)."
+    )
+
+  card_body_html = (
+      '<div class="bc-head">'
       f'<span class="ring-dates">Week {current_week_num} • {date_range_label}</span>'
       "</div>"
       '<div class="ring-body">'
@@ -1680,12 +2662,33 @@ elif st.session_state.page == "tracker":
       f'<div class="stat-val" style="color:{spent_color} !important;">₱{total_weekly_spent:,.2f}</div></div>'
       '<div><div class="stat-label">Monthly Cap</div>'
       f'<div class="stat-val">₱{total_monthly_budget:,.2f}</div></div>'
-      '<div><div class="stat-label">Left This Month</div>'
+      '<div><div class="stat-label">Remaining This Month</div>'
       f'<div class="stat-val" style="color:#30d158 !important;">₱{remaining_monthly_now:,.2f}</div></div>'
       "</div>"
-      "</div>"
   )
-  st.markdown(ring_card_html, unsafe_allow_html=True)
+
+  (card_col,) = st.columns(1)
+  with card_col:
+    card_marker_cls = "budget-card-marker" + (
+        " budget-card-full-marker" if is_full_or_over else ""
+    )
+    st.markdown(
+        f'<span class="{card_marker_cls}"></span>', unsafe_allow_html=True
+    )
+    if st.button("⋯", key="btn_card_menu", help="Week options"):
+      hud_card_menu(
+          current_week_num,
+          date_range_label,
+          status_text,
+          remaining_monthly_now,
+      )
+    st.markdown(card_body_html, unsafe_allow_html=True)
+    st.button(
+        "×" if st.session_state.show_actions else "+",
+        key="btn_card_plus",
+        on_click=toggle_actions,
+        help="Show or hide actions",
+    )
 
   if st.session_state.carryover_notice:
     st.info(st.session_state.carryover_notice)
@@ -1717,89 +2720,94 @@ elif st.session_state.page == "tracker":
         f"  Remaining: ₱{remaining:,.2f}"
     )
 
-  act_col1, act_col2, act_col3 = st.columns(3)
-  with act_col1:
-    if st.button(
-        "+ Add Expense",
-        key="btn_add_expense",
-        use_container_width=True,
-        disabled=(not has_weekly_budget or remaining_monthly_now <= 0),
-    ):
-      hud_add_expense()
-  with act_col2:
-    if st.button(
-        "Set Budget Per Week",
-        key="btn_set_budget",
-        use_container_width=True,
-    ):
-      hud_set_budget()
-  with act_col3:
-    if st.button(
-        "Finish Week",
-        key="btn_finish_week",
-        use_container_width=True,
-    ):
-      date_str = (
-          f"{start_date.strftime('%b %d')} - {end_date.strftime('%b %d, %Y')}"
-      )
-      st.session_state.saved_weeks.append({
-          "week_num": current_week_num,
-          "date_range": date_str,
-          "start_date": start_date,
-          "vector": current_week_vec,
-          "total": total_weekly_spent,
-          "entries": list(st.session_state.active_entries),
-      })
+  if st.session_state.show_actions:
+    act_col1, act_col2, act_col3 = st.columns(3)
+    with act_col1:
+      if st.button(
+          "+ Add Expense",
+          key="btn_add_expense",
+          use_container_width=True,
+          disabled=(not has_weekly_budget or remaining_monthly_now <= 0),
+      ):
+        hud_add_expense()
+    with act_col2:
+      if st.button(
+          "Set Budget Per Week",
+          key="btn_set_budget",
+          use_container_width=True,
+      ):
+        hud_set_budget()
+    with act_col3:
+      if st.button(
+          "Finish Week",
+          key="btn_finish_week",
+          use_container_width=True,
+      ):
+        date_str = (
+            f"{start_date.strftime('%b %d')} - {end_date.strftime('%b %d, %Y')}"
+        )
+        st.session_state.saved_weeks.append({
+            "week_num": current_week_num,
+            "date_range": date_str,
+            "start_date": start_date,
+            "vector": current_week_vec,
+            "total": total_weekly_spent,
+            "entries": list(st.session_state.active_entries),
+        })
 
-      if current_week_num % 4 == 0:
-        st.session_state.weekly_budget = 0.0
-        st.session_state.weekly_budget_set = False
-        st.session_state.carryover_notice = (
-            f"Month cycle complete! Week {current_week_num + 1} starts a fresh"
-            f" monthly budget of ₱{total_monthly_budget:,.2f}. Click 'Set"
-            " Budget Per Week' before adding expenses."
-        )
-      else:
-        spent_in_month = get_current_cycle_finished_spent()
-        rem_monthly = max(
-            0.0, round_money(total_monthly_budget - spent_in_month)
-        )
-        over_amt = max(
-            0.0, round_money(total_weekly_spent - total_weekly_budget)
-        )
-        rem_portion = max(
-            0.0, round_money(total_weekly_budget - total_weekly_spent)
-        )
-        next_budget = min(rem_portion, rem_monthly)
-        st.session_state.weekly_budget = next_budget
-        st.session_state.weekly_budget_set = next_budget > 0
-
-        if over_amt > 0:
+        if current_week_num % 4 == 0:
+          st.session_state.weekly_budget = 0.0
+          st.session_state.weekly_budget_set = False
           st.session_state.carryover_notice = (
-              f"Week {current_week_num} finished over budget by"
-              f" ₱{over_amt:,.2f}! That excess was deducted from your monthly"
-              f" budget (₱{rem_monthly:,.2f} left this month)."
-          )
-        elif next_budget > 0:
-          st.session_state.carryover_notice = (
-              f"Week {current_week_num} finished! Remaining ₱{next_budget:,.2f}"
-              f" transferred to Week {current_week_num + 1} (Monthly remaining"
-              f" cap: ₱{rem_monthly:,.2f})."
+              f"Month cycle complete! Week {current_week_num + 1} starts a"
+              f" fresh monthly budget of ₱{total_monthly_budget:,.2f}. Click"
+              " 'Set Budget Per Week' before adding expenses."
           )
         else:
-          st.session_state.carryover_notice = (
-              f"Week {current_week_num} finished with ₱0.00 weekly carryover."
-              f" Click 'Set Budget Per Week' (up to ₱{rem_monthly:,.2f}"
-              " remaining this month)."
+          spent_in_month = get_current_cycle_finished_spent()
+          rem_monthly = max(
+              0.0, round_money(total_monthly_budget - spent_in_month)
           )
+          over_amt = max(
+              0.0, round_money(total_weekly_spent - total_weekly_budget)
+          )
+          rem_portion = max(
+              0.0, round_money(total_weekly_budget - total_weekly_spent)
+          )
+          next_budget = min(rem_portion, rem_monthly)
+          st.session_state.weekly_budget = next_budget
+          st.session_state.weekly_budget_set = next_budget > 0
 
-      st.session_state.week_counter += 1
-      st.session_state.week_start_date = start_date + datetime.timedelta(days=7)
-      st.session_state.active_cat_vectors = {c: [] for c in CATEGORIES}
-      st.session_state.active_entries = []
-      st.session_state.editing_expense_id = None
-      sync_to_db()
-      st.rerun()
+          if over_amt > 0:
+            st.session_state.carryover_notice = (
+                f"Week {current_week_num} finished over budget by"
+                f" ₱{over_amt:,.2f}! That excess was deducted from your"
+                f" monthly budget (₱{rem_monthly:,.2f} left this month)."
+            )
+          elif next_budget > 0:
+            st.session_state.carryover_notice = (
+                f"Week {current_week_num} finished! Remaining"
+                f" ₱{next_budget:,.2f} transferred to Week"
+                f" {current_week_num + 1} (Monthly remaining cap:"
+                f" ₱{rem_monthly:,.2f})."
+            )
+          else:
+            st.session_state.carryover_notice = (
+                f"Week {current_week_num} finished with ₱0.00 weekly"
+                " carryover. Click 'Set Budget Per Week' (up to"
+                f" ₱{rem_monthly:,.2f} remaining this month)."
+            )
+
+        st.session_state.week_counter += 1
+        st.session_state.week_start_date = start_date + datetime.timedelta(
+            days=7
+        )
+        st.session_state.active_cat_vectors = {c: [] for c in CATEGORIES}
+        st.session_state.active_entries = []
+        st.session_state.editing_expense_id = None
+        st.session_state.show_actions = False
+        sync_to_db()
+        st.rerun()
 
   st.subheader(f"Week {current_week_num} Category Vectors")
   for row_start in range(0, len(CATEGORIES), 2):
@@ -1961,32 +2969,6 @@ elif st.session_state.page == "tracker":
 
   st.divider()
 
-  all_weeks = list(st.session_state.saved_weeks or [])
-  all_weeks.append({
-      "week_num": current_week_num,
-      "date_range": (
-          f"{start_date.strftime('%b %d')} - {end_date.strftime('%b %d, %Y')}"
-          " (Active)"
-      ),
-      "start_date": start_date,
-      "vector": current_week_vec,
-      "total": total_weekly_spent,
-      "entries": list(st.session_state.active_entries or []),
-  })
-
-  months_list = []
-  for m_idx in range(0, len(all_weeks), 4):
-    chunk = all_weeks[m_idx : m_idx + 4]
-    m_vec = [0.0, 0.0, 0.0, 0.0]
-    for w in chunk:
-      m_vec = add_vectors(m_vec, w.get("vector") or [0.0, 0.0, 0.0, 0.0])
-    m_total = category_dot_product_total(m_vec)
-    months_list.append({
-        "month_num": (m_idx // 4) + 1,
-        "weeks": chunk,
-        "vector": m_vec,
-        "total": m_total,
-    })
 
   with st.container(border=True):
     st.markdown(
