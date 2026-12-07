@@ -1,3 +1,4 @@
+# Imports and setup
 import base64
 import calendar
 import datetime
@@ -14,6 +15,7 @@ import streamlit.components.v1 as components
 from supabase import create_client
 
 
+# Load logo image as html
 def get_logo_html(filename="LOGO.png", size=46):
   img_path = Path(__file__).parent / filename
   if not img_path.exists():
@@ -25,6 +27,7 @@ def get_logo_html(filename="LOGO.png", size=46):
   )
 
 
+# Render logo or fallback text
 def brand_logo_html(size=46):
   logo = get_logo_html("LOGO.png", size)
   if logo:
@@ -36,6 +39,7 @@ def brand_logo_html(size=46):
   )
 
 
+# Connect to supabase once
 @st.cache_resource
 def init_supabase():
   return create_client(st.secrets["SUPABASE_URL"], st.secrets["SUPABASE_KEY"])
@@ -44,6 +48,7 @@ def init_supabase():
 supabase = init_supabase()
 
 
+# Password helpers
 def hash_password(password):
   return hashlib.sha256(password.encode("utf-8")).hexdigest()
 
@@ -54,10 +59,12 @@ def verify_password(plain_password, stored_hash):
   return hmac.compare_digest(hash_password(plain_password), str(stored_hash))
 
 
+# Round money to two decimals
 def round_money(val):
   return round(float(val or 0.0), 2)
 
 
+# Convert tracker state to json safe dict
 def serialize_tracker_data():
   saved_weeks_serializable = []
   for w in st.session_state.saved_weeks or []:
@@ -82,6 +89,7 @@ def serialize_tracker_data():
   }
 
 
+# Load saved tracker state into session
 def load_tracker_data(data):
   data = data or {}
   st.session_state.user_name = data.get("user_name") or ""
@@ -142,6 +150,7 @@ def load_tracker_data(data):
   st.session_state.saved_weeks = loaded_weeks
 
 
+# Save changes to supabase
 def sync_to_db():
   if st.session_state.get("logged_in") and st.session_state.get("auth_username"):
     try:
@@ -152,6 +161,7 @@ def sync_to_db():
       st.session_state.carryover_notice = f"Could not save to cloud right now: {e}"
 
 
+# Vector math helpers
 def dot_product(v1, v2):
   return sum(a * b for a, b in zip(v1, v2))
 
@@ -174,6 +184,7 @@ def scalar_multiply(vec, scalar):
   return [round_money(x * scalar) for x in vec]
 
 
+# Category labels and codes
 def compute_cat_codes(names):
   codes = {"Others": "O"}
   used = {"O"}
@@ -206,6 +217,7 @@ def code_vec_str():
   return "[" + ", ".join(CAT_CODES[c] for c in CATEGORIES) + "]"
 
 
+# Period and week length math
 def period_length_days(period_start):
   dim = calendar.monthrange(period_start.year, period_start.month)[1]
   return 31 if dim >= 31 else 30
@@ -235,6 +247,7 @@ def get_current_week_span():
   return week_span_days(pos, get_current_period_start())
 
 
+# Page config and base dark styles
 st.set_page_config(page_title="E.T - Expense Tracker", layout="centered")
 
 st.markdown(
@@ -543,6 +556,7 @@ st.markdown(
     unsafe_allow_html=True,
 )
 
+# Constants and default session values
 CATEGORIES = ["Food", "Transportation", "Bills", "Others"]
 DEFAULT_CAT_NAMES = {c: c for c in CATEGORIES}
 CAT_CODES = {"Food": "F", "Transportation": "T", "Bills": "B", "Others": "O"}
@@ -589,6 +603,7 @@ for k, v in DEFAULTS.items():
     st.session_state[k] = v
 
 
+# Small ui toggle helpers
 def set_sidebar_tab(tab):
   st.session_state.sidebar_tab = tab
 
@@ -615,6 +630,7 @@ def sb_vector_grid(v):
   )
 
 
+# Expense and week data actions
 def rebuild_active_cat_vectors():
   vecs = {c: [] for c in CATEGORIES}
   for e in st.session_state.active_entries or []:
@@ -716,6 +732,7 @@ def get_current_cycle_finished_spent():
   )
 
 
+# Delete expense confirmation modal
 @st.dialog("Confirm Delete Expense")
 def hud_confirm_delete_expense(entry_idx, entry_id):
   if entry_id:
@@ -756,6 +773,7 @@ def hud_confirm_delete_expense(entry_idx, entry_id):
       st.rerun()
 
 
+# Delete week confirmation modal
 @st.dialog("Confirm Delete Week")
 def hud_confirm_delete_week(week_idx):
   if not (0 <= week_idx < len(st.session_state.saved_weeks)):
@@ -782,6 +800,7 @@ def hud_confirm_delete_week(week_idx):
       st.rerun()
 
 
+# Linear algebra formula modal
 @st.dialog("Linear Algebra Formula")
 def hud_show_formula(action_num):
   codes = [CAT_CODES[c] for c in CATEGORIES]
@@ -850,6 +869,7 @@ def hud_show_formula(action_num):
     st.latex(r"\text{Peso Difference} = \text{Dot}_B - \text{Dot}_A")
 
 
+# Add expense modal
 @st.dialog("Add Expense")
 def hud_add_expense():
   if not st.session_state.weekly_budget_set or st.session_state.weekly_budget <= 0:
@@ -928,6 +948,7 @@ def hud_add_expense():
       st.rerun()
 
 
+# Set weekly budget modal
 @st.dialog("Set Budget Per Week")
 def hud_set_budget():
   monthly_cap = round_money(st.session_state.monthly_budget)
@@ -979,6 +1000,7 @@ def hud_set_budget():
       st.rerun()
 
 
+# Week daily breakdown modal
 @st.dialog("Week Daily Breakdown")
 def hud_week_details(week_record):
   st.subheader(f"Week {week_record['week_num']} ({week_record['date_range']})")
@@ -1010,6 +1032,7 @@ def hud_week_details(week_record):
   st.success(f"Week Total: ₱{week_record['total']:,.2f}")
 
 
+# Guide text and cards
 def guide_chip(label):
   return (
       '<span style="display:inline-block;background:linear-gradient(135deg,'
@@ -1154,6 +1177,7 @@ def render_guide():
   st.markdown(cards, unsafe_allow_html=True)
 
 
+# Profile, settings, guide, and about modal
 @st.dialog("Info")
 def hud_user_profile():
   cols = st.columns(4)
@@ -1342,6 +1366,7 @@ def hud_user_profile():
     st.write("**Submitted to:**\n\nLauren Gillianne Closas")
 
 
+# Week menu and feature description modals
 @st.dialog("Week Options")
 def hud_card_menu(week_num, date_label, status_text, remaining_monthly):
   st.write(f"**Week {week_num}** ({date_label})")
@@ -1368,6 +1393,7 @@ def hud_show_description(title, desc_html):
   st.markdown(desc_html, unsafe_allow_html=True)
 
 
+# Tracker and theme style sheets
 TRACKER_CSS = """
 .stApp { background: #2b2e2b !important; }
 .stApp [data-testid="stAppViewContainer"],
@@ -1778,6 +1804,7 @@ div[data-testid="stExpander"] {
 }
 """
 
+# Auth artwork and landing/auth styles
 USERNAME_RE = re.compile(r"^[A-Za-z0-9_.-]{3,30}$")
 
 SIGNUP_ART_SVG = """<svg xmlns="http://www.w3.org/2000/svg" width="420" height="620" viewBox="0 0 420 620">
@@ -2017,6 +2044,7 @@ div[data-testid="stHorizontalBlock"]:has(.inline-center-marker):not(:has(div[dat
 """
 
 
+# Login, signup, and landing screens
 def set_auth_view(view):
   st.session_state.auth_view = view
 
@@ -2261,6 +2289,7 @@ def render_auth_card(view):
       render_login_form()
 
 
+# Guided tour setup and steps
 AUTH_PAGES = ("landing", "signup", "login")
 SIDEBAR_HINT = (
     " On a phone (or if you collapsed the sidebar), tap the arrow at the top"
@@ -2502,6 +2531,7 @@ TOUR_STEPS = [
 ]
 
 
+# Tour navigation and rendering
 def current_page_key():
   if not st.session_state.get("logged_in"):
     return st.session_state.get("auth_view", "landing")
@@ -2744,9 +2774,11 @@ def render_tour(idx):
         pass
 
 
+# Main screen routing
 refresh_category_display()
 tour_idx = tour_prepare()
 
+# Auth and landing view
 if not st.session_state.logged_in:
   if st.session_state.auth_view == "signup":
     render_auth_card("signup")
@@ -2755,6 +2787,7 @@ if not st.session_state.logged_in:
   else:
     render_landing()
 
+# Profile setup view
 elif st.session_state.page == "profile":
   logo_html = get_logo_html("LOGO.png", size=54)
   st.markdown("<style>" + THEME_CSS + "</style>", unsafe_allow_html=True)
@@ -2860,7 +2893,9 @@ elif st.session_state.page == "profile":
       sync_to_db()
       st.rerun()
 
+# Main expense tracker view
 elif st.session_state.page == "tracker":
+  # Budget and period totals
   total_monthly_budget = round_money(st.session_state.monthly_budget)
   finished_spent_this_month = get_current_cycle_finished_spent()
   max_weekly_from_month = max(
@@ -2914,6 +2949,7 @@ elif st.session_state.page == "tracker":
         "total": category_dot_product_total(m_vec),
     })
 
+  # Sidebar navigation and records
   with st.sidebar:
     st.markdown(
         f'<div class="sb-logo">{brand_logo_html(60)}</div>',
@@ -3021,6 +3057,7 @@ elif st.session_state.page == "tracker":
         st.session_state.profile_msg = None
         hud_user_profile()
 
+  # Progress ring and budget card
   remaining = round_money(total_weekly_budget - total_weekly_spent)
   remaining_monthly_now = max(
       0.0,
@@ -3154,6 +3191,7 @@ elif st.session_state.page == "tracker":
         help="Show or hide actions",
     )
 
+  # Status banner and quick action buttons
   if st.session_state.carryover_notice:
     st.info(st.session_state.carryover_notice)
     st.session_state.carryover_notice = ""
@@ -3272,6 +3310,7 @@ elif st.session_state.page == "tracker":
         sync_to_db()
         st.rerun()
 
+  # Weekly category vector cards
   with st.container(key="tour_cat_cards"):
     st.subheader(f"Week {current_week_num} Category Vectors")
     for row_start in range(0, len(CATEGORIES), 2):
@@ -3301,6 +3340,7 @@ elif st.session_state.page == "tracker":
               unsafe_allow_html=True,
           )
 
+  # Logged expenses list, filter, edit, and delete
   with st.container(key="tour_logged_expenses"):
     logged_expander = st.expander("Logged Expenses This Week", expanded=False)
 
@@ -3449,6 +3489,7 @@ elif st.session_state.page == "tracker":
 
   st.divider()
 
+  # Feature 1: Total expense per period
   with st.container(border=True):
     st.markdown('<span class="op-box-marker"></span>', unsafe_allow_html=True)
     desc_op1_html = (
@@ -3524,6 +3565,7 @@ elif st.session_state.page == "tracker":
           f"Total Period Expense ({chosen_m_label}): ₱{calc_m['total']:,.2f}"
       )
 
+  # Feature 2: Period spending increase or decrease
   with st.container(border=True):
     st.markdown('<span class="op-box-marker"></span>', unsafe_allow_html=True)
     desc_op2_html = (
@@ -3649,4 +3691,5 @@ elif st.session_state.page == "tracker":
       )
 
 
+# Draw active tour overlay if on
 render_tour(tour_idx)
