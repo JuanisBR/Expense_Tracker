@@ -4,11 +4,13 @@ import datetime
 import hashlib
 import hmac
 import html
+import json
 import math
 from pathlib import Path
 import re
 import uuid
 import streamlit as st
+import streamlit.components.v1 as components
 from supabase import create_client
 
 
@@ -78,6 +80,7 @@ def serialize_tracker_data():
       "active_entries": st.session_state.active_entries,
       "saved_weeks": saved_weeks_serializable,
       "cat_names": st.session_state.get("cat_names") or dict(DEFAULT_CAT_NAMES),
+      "tour_done": bool(st.session_state.get("tour_done", False)),
   }
 
 
@@ -86,6 +89,10 @@ def load_tracker_data(data):
   st.session_state.user_name = data.get("user_name") or ""
   # Accounts saved before this flag existed already finished profile setup.
   st.session_state.profile_complete = bool(data.get("profile_complete", True))
+  st.session_state.tour_done = bool(data.get("tour_done", False))
+  st.session_state.tour_active = (not st.session_state.tour_done) and not (
+      st.session_state.get("tour_guest_skipped", False)
+  )
   raw_monthly = float(data.get("monthly_budget") or 20000.0)
   st.session_state.monthly_budget = (
       round_money(raw_monthly) if raw_monthly >= 0 else 20000.0
@@ -833,6 +840,16 @@ if "sidebar_tab" not in st.session_state:
   st.session_state.sidebar_tab = "week"
 if "show_actions" not in st.session_state:
   st.session_state.show_actions = False
+if "tour_active" not in st.session_state:
+  st.session_state.tour_active = True
+if "tour_step" not in st.session_state:
+  st.session_state.tour_step = 0
+if "tour_done" not in st.session_state:
+  st.session_state.tour_done = False
+if "tour_guest_skipped" not in st.session_state:
+  st.session_state.tour_guest_skipped = False
+if "tour_scrolled" not in st.session_state:
+  st.session_state.tour_scrolled = None
 
 
 def set_sidebar_tab(tab):
@@ -1261,9 +1278,155 @@ def hud_week_details(week_record):
   st.success(f"Week Total: ₱{week_record['total']:,.2f}")
 
 
+def guide_chip(label):
+  return (
+      '<span style="display:inline-block;background:linear-gradient(135deg,'
+      "#30d158,#21c354);color:#000000;font-weight:800;font-size:0.76rem;"
+      'padding:1px 10px;border-radius:999px;margin:0 1px;">'
+      f"{html.escape(label)}</span>"
+  )
+
+
+def build_guide_steps():
+  c = guide_chip
+  return [
+      (
+          "Landing Page",
+          "Start by saying hello",
+          "Welcome in! This is the first screen you will see. When you are"
+          f" ready to begin, press {c('GET STARTED')} and it will take you to"
+          " the sign up card.",
+      ),
+      (
+          "Sign Up",
+          "Create your account",
+          "Enter your first name, last name, a username and a password, then"
+          f" press {c('Create account')}. Usernames can use letters, numbers,"
+          " dots, dashes and underscores. If you already have an account,"
+          f" just tap {c('Log in')} under the heading instead.",
+      ),
+      (
+          "Log In",
+          "Come back anytime",
+          "Returning? Type your username and password, then press"
+          f" {c('Log In')}. New here? The {c('Create an account')} link under"
+          " the form takes you back to sign up. Your data is saved to the"
+          " cloud, so everything will be waiting for you.",
+      ),
+      (
+          "Profile Setup",
+          "Make the tracker yours",
+          "Before tracking, set up a few details: your display name, names for"
+          " your first three categories (the fourth is always Others), your"
+          " <b>Period Budget</b>, and the <b>Week 1 Start Date</b>. A period"
+          " follows a month's time of 30 or 31 days, so if you start on"
+          " Nov 15, your period ends on Dec 14. When everything looks right,"
+          f" press {c('Save & Continue to Tracker')}.",
+      ),
+      (
+          "Main Page",
+          "Meet your budget card",
+          "This is your home base. The ring shows how much of this week's"
+          " budget you have used, and the card shows what is left for the"
+          " week and for the whole period. Tap the round"
+          f" {c('+')} on the card to reveal your action buttons (it turns"
+          f" into {c('×')} so you can hide them again).",
+      ),
+      (
+          "Main Page",
+          "Give your week a budget",
+          f"Press {c('Set Budget Per Week')} and choose how much you want to"
+          " spend this week. Use the slider for a quick pick, or tick"
+          " <b>Type exact amount instead</b> if you have a specific number in"
+          " mind. You can't go past what is left of your period budget, and"
+          " you need this before adding expenses.",
+      ),
+      (
+          "Main Page",
+          "Log what you spend",
+          f"Press {c('+ Add Expense')}, name the expense, enter the price,"
+          " pick a category and the day it happened, then confirm with"
+          f" {c('Save Expense')}. If it would push you past your weekly"
+          " budget, you will get a friendly heads-up first.",
+      ),
+      (
+          "Main Page",
+          "Read your category cards",
+          "Below the budget card, four cards show this week's total for each"
+          " category, a few mini bars for your latest entries, and the"
+          f" category vector underneath. Together they form your weekly vector"
+          f" {c(code_vec_str())}, in the same order as the cards.",
+      ),
+      (
+          "Main Page",
+          "Fix or remove an entry",
+          "Open <b>Logged Expenses This Week</b> to search or filter your"
+          f" entries. Use {c('✏️ Edit')} to change the details or"
+          f" {c('🗑️ Del')} to remove one. Totals update right away.",
+      ),
+      (
+          "Main Page",
+          "Wrap up the week",
+          f"When the week is done, press {c('Finish Week')}. The week gets"
+          " saved, any unspent budget carries over to the next week, and a"
+          " new week begins. After Week 5, a brand new period starts and"
+          " you set a fresh weekly budget.",
+      ),
+      (
+          "Main Page",
+          "Review your periods",
+          "Scroll down to <b>1. View Total Expense per Period</b>. Tap a"
+          " week box to see its daily breakdown, choose a period, then press"
+          f" {c('Calculate Total Period Expense')} to see the total."
+          " In <b>2. Spend INC/DEC</b>, pick Period A and Period B and press"
+          f" {c('Compare Period A and Period B')} to see if you spent more or"
+          f" less. Curious how it works? {c('Show Description')} and"
+          f" {c('Show Formula')} explain each feature.",
+      ),
+      (
+          "Main Page",
+          "Sidebar shortcuts",
+          f"The sidebar has two tabs: {c('Current Week')} lists this week's"
+          f" expenses, and {c('Period')} shows every period with its weeks."
+          f" At the bottom, the {c('⚙')} button opens your profile, where you"
+          " can edit your info, update your account settings, reopen this"
+          " guide, or log out.",
+      ),
+  ]
+
+
+def render_guide():
+  st.caption(
+      "A quick walkthrough from the landing page to your main page. Take your"
+      " time, there is no rush."
+  )
+  if st.session_state.get("logged_in"):
+    if st.button("Start UI Tour", key="btn_start_tour", use_container_width=True):
+      start_tour()
+      st.rerun()
+  cards = ""
+  for n, (stage, title, body) in enumerate(build_guide_steps(), start=1):
+    cards += (
+        '<div style="display:flex;gap:12px;background:#18181a;border:1px solid'
+        " rgba(255,255,255,0.08);border-radius:14px;padding:10px 12px;"
+        'margin-bottom:8px;">'
+        '<div style="flex:0 0 28px;height:28px;border-radius:50%;background:'
+        "#30d158;color:#000;font-weight:800;display:flex;align-items:center;"
+        f'justify-content:center;font-size:0.85rem;">{n}</div>'
+        '<div style="min-width:0;">'
+        '<div style="font-size:0.66rem;font-weight:700;letter-spacing:0.9px;'
+        f'text-transform:uppercase;color:#8e8e93;">{html.escape(stage)}</div>'
+        f'<div style="font-weight:800;color:#ffffff;">{html.escape(title)}</div>'
+        '<div style="font-size:0.86rem;color:#a8b2a8;line-height:1.55;'
+        f'margin-top:2px;">{body}</div>'
+        "</div></div>"
+    )
+  st.markdown(cards, unsafe_allow_html=True)
+
+
 @st.dialog("Info")
 def hud_user_profile():
-  btn_col1, btn_col2, btn_col3 = st.columns(3)
+  btn_col1, btn_col2, btn_col3, btn_col4 = st.columns(4)
   with btn_col1:
     if st.button("Info", key="btn_profile_info", use_container_width=True):
       st.session_state.profile_view = "Info"
@@ -1275,6 +1438,10 @@ def hud_user_profile():
       st.session_state.profile_view = "Settings"
       st.session_state.profile_msg = None
   with btn_col3:
+    if st.button("Guide", key="btn_profile_guide", use_container_width=True):
+      st.session_state.profile_view = "Guide"
+      st.session_state.profile_msg = None
+  with btn_col4:
     if st.button("About", key="btn_profile_about", use_container_width=True):
       st.session_state.profile_view = "About"
       st.session_state.profile_msg = None
@@ -1440,9 +1607,21 @@ def hud_user_profile():
         del st.session_state[k]
       st.rerun()
 
+  elif st.session_state.profile_view == "Guide":
+    render_guide()
+
   elif st.session_state.profile_view == "About":
     st.write("**Expense Tracker**")
     st.write("Version 1.9")
+    st.write("")
+    st.write("**Description:**")
+    st.write(
+        "E.T helps you track every peso, set weekly budgets, and see exactly"
+        " where your money goes. Expenses are grouped by **Period**: a Period"
+        " follows a month's time of either 30 or 31 days, depending on the"
+        " month it starts in. For example, a Period that starts on Nov 15"
+        " ends on Dec 14, and the next one starts on Dec 15."
+    )
     st.write("")
     st.write("**Credits:**")
 
@@ -1490,6 +1669,13 @@ def hud_card_menu(week_num, date_label, status_text, remaining_monthly):
       use_container_width=True,
   ):
     st.session_state.page = "profile"
+    st.rerun()
+  if st.button(
+      "Start UI Tour",
+      key="dlg_card_start_tour",
+      use_container_width=True,
+  ):
+    start_tour()
     st.rerun()
 
 
@@ -2509,8 +2695,586 @@ def render_auth_card(view):
       render_login_form()
 
 
+# ---------------------------------------------------------------------------
+# UI tour: dims the page, spotlights one real element, and shows a step card
+# ---------------------------------------------------------------------------
+
+AUTH_PAGES = ("landing", "signup", "login")
+
+SIDEBAR_HINT = (
+    " On a phone (or if you collapsed the sidebar), tap the arrow at the top"
+    " left to open it first."
+)
+
+
+def tour_category_text():
+  legend = ", ".join(f"{CAT_CODES[c]} = {cat_label(c)}" for c in CATEGORIES)
+  return (
+      "These four cards show this week's total for each category, with tiny"
+      " bars for your latest entries and the category's own vector underneath."
+      " Together they make your weekly vector "
+      f"{code_vec_str()}, where {legend}. You can rename the first three"
+      " categories from your profile."
+  )
+
+
+# page: where the step lives (landing / signup / login / profile / tracker)
+# sel: CSS selector of the element to spotlight (must exist on that page)
+# actions: True = make sure the "+" action buttons are showing for this step
+# sidebar: True = the target lives in the sidebar (the main area gets dimmed too)
+# radius: optional border-radius for non-button spotlight targets
+# text: a string, or a function returning a string (for dynamic category labels)
+TOUR_STEPS = [
+    {
+        "page": "landing",
+        "kicker": "WELCOME",
+        "title": "GET STARTED",
+        "text": (
+            "Welcome in! Whenever you feel ready, press GET STARTED and we'll"
+            " open the sign up card together."
+        ),
+        "sel": ".st-key-btn_get_started button",
+        "next": "NEXT",
+    },
+    {
+        "page": "signup",
+        "kicker": "SIGN UP",
+        "title": "CREATE ACCOUNT",
+        "text": (
+            "Fill in your first and last name, choose a username and a"
+            " password, then press Create account. Everything is saved to the"
+            " cloud, so it will be waiting for you next time."
+        ),
+        "sel": ".st-key-btn_signup_submit button",
+        "next": "NEXT",
+    },
+    {
+        "page": "signup",
+        "kicker": "SIGN UP",
+        "title": "ALREADY HAVE AN ACCOUNT?",
+        "text": (
+            "If you have been here before, this Log in link takes you to the"
+            " login card instead. Let's take a quick look."
+        ),
+        "sel": ".st-key-btn_goto_login button",
+        "next": "NEXT",
+    },
+    {
+        "page": "login",
+        "kicker": "LOG IN",
+        "title": "WELCOME BACK",
+        "text": (
+            "Type your username and password, then press Log In to pick up"
+            " right where you left off. New here? The Create an account link"
+            " below sends you back to sign up."
+        ),
+        "sel": ".st-key-btn_login_submit button",
+        "next": "GOT IT",
+    },
+    {
+        "page": "profile",
+        "kicker": "PROFILE",
+        "title": "PERIOD BUDGET",
+        "text": (
+            "Decide how much you'd like to spend in one Period. A Period"
+            " follows a month's time of either 30 or 31 days, so this is your"
+            " budget for that whole stretch."
+        ),
+        "sel": ".st-key-prof_period_budget",
+        "next": "NEXT",
+    },
+    {
+        "page": "profile",
+        "kicker": "PROFILE",
+        "title": "WEEK 1 START DATE",
+        "text": (
+            "Pick the day your first Period begins. If you start on Nov 15,"
+            " that Period wraps up on Dec 14, and the next one starts on"
+            " Dec 15."
+        ),
+        "sel": ".st-key-prof_start_date",
+        "next": "NEXT",
+    },
+    {
+        "page": "profile",
+        "kicker": "PROFILE",
+        "title": "SAVE & CONTINUE",
+        "text": (
+            "All set? Press Save & Continue to Tracker to head to your main"
+            " page. Don't worry, you can change these details later from your"
+            " profile."
+        ),
+        "sel": ".st-key-btn_save_profile button",
+        "next": "GOT IT",
+    },
+    {
+        "page": "tracker",
+        "kicker": "MAIN PAGE",
+        "title": "BUDGET CARD",
+        "text": (
+            "This card shows what's left for the week and for the whole"
+            " Period. Tap the + button to reveal your action buttons, and tap"
+            " it again whenever you want to tuck them away. The ⋯ menu at the"
+            " top right of the card lets you replay this tour anytime."
+        ),
+        "sel": ".st-key-btn_card_plus button",
+        "next": "NEXT",
+    },
+    {
+        "page": "tracker",
+        "kicker": "MAIN PAGE",
+        "title": "SET BUDGET PER WEEK",
+        "text": (
+            "Start each week by choosing how much you want to spend. Use the"
+            " slider for a quick pick, or type an exact amount. You'll need"
+            " this before adding any expenses."
+        ),
+        "sel": ".st-key-btn_set_budget button",
+        "actions": True,
+        "next": "NEXT",
+    },
+    {
+        "page": "tracker",
+        "kicker": "MAIN PAGE",
+        "title": "ADD EXPENSE",
+        "text": (
+            "Spent something? Press + Add Expense, name it, enter the price,"
+            " then choose its category and the day it happened. We'll give you"
+            " a gentle heads-up if it goes past your weekly budget."
+        ),
+        "sel": ".st-key-btn_add_expense button",
+        "actions": True,
+        "next": "NEXT",
+    },
+    {
+        "page": "tracker",
+        "kicker": "MAIN PAGE",
+        "title": "FINISH WEEK",
+        "text": (
+            "When the week is done, press Finish Week. It gets saved, any"
+            " unspent budget carries over, and a new week begins. After Week"
+            " 5, a fresh Period starts."
+        ),
+        "sel": ".st-key-btn_finish_week button",
+        "actions": True,
+        "next": "NEXT",
+    },
+    {
+        "page": "tracker",
+        "kicker": "MAIN PAGE",
+        "title": "CATEGORY CARDS & VECTORS",
+        "text": tour_category_text,
+        "sel": ".st-key-tour_cat_cards",
+        "next": "NEXT",
+    },
+    {
+        "page": "tracker",
+        "kicker": "MAIN PAGE",
+        "title": "LOGGED EXPENSES THIS WEEK",
+        "text": (
+            "Open this section to see every entry for the week. Use Filter by"
+            " Category and Search Expense Name to narrow the list, press"
+            " ✏️ Edit to change an entry's name, price, category or day, or"
+            " press 🗑️ Del to remove it (you'll be asked to confirm). Your"
+            " totals and vectors update right away."
+        ),
+        "sel": ".st-key-tour_logged_expenses",
+        "next": "NEXT",
+    },
+    {
+        "page": "tracker",
+        "kicker": "SIDEBAR",
+        "title": "CURRENT WEEK & PERIOD TABS",
+        "text": (
+            "Switch between two views here. Current Week lists this week's"
+            " expenses (🗑️ removes one), while Period shows every period with"
+            " each week's total and category vector (🗑️ deletes a recorded"
+            " week)." + SIDEBAR_HINT
+        ),
+        "sel": ".st-key-tour_sidebar_tabs",
+        "sidebar": True,
+        "next": "NEXT",
+    },
+    {
+        "page": "tracker",
+        "kicker": "SIDEBAR",
+        "title": "PROFILE & SETTINGS",
+        "text": (
+            "The ⚙ button at the bottom of the sidebar opens your profile."
+            " There you can view your info, change your name, username or"
+            " password, reopen the Guide (and replay this tour), read About,"
+            " or log out." + SIDEBAR_HINT
+        ),
+        "sel": ".st-key-btn_sidebar_settings",
+        "sidebar": True,
+        "radius": "50%",
+        "next": "NEXT",
+    },
+    {
+        "page": "tracker",
+        "kicker": "MAIN PAGE",
+        "title": "TOTAL PER PERIOD",
+        "text": (
+            "Down here you can review your Periods. Pick one from the list and"
+            " press Calculate Total Period Expense to see everything you spent"
+            " in it."
+        ),
+        "sel": ".st-key-btn_calc_period button",
+        "next": "NEXT",
+    },
+    {
+        "page": "tracker",
+        "kicker": "MAIN PAGE",
+        "title": "COMPARE PERIODS",
+        "text": (
+            "Curious if you spent more or less than before? Choose Period A"
+            " and Period B, then press Compare Period A and Period B. You can"
+            " reopen this tour anytime from the Guide tab in your profile or"
+            " the ⋯ menu on the budget card."
+        ),
+        "sel": ".st-key-btn_compare_periods button",
+        "next": "FINISH",
+    },
+]
+
+
+def current_page_key():
+  if not st.session_state.get("logged_in"):
+    return st.session_state.get("auth_view", "landing")
+  return st.session_state.get("page", "profile")
+
+
+def tour_prepare():
+  """Works out which step to show on this page (or None to stay hidden)."""
+  if not st.session_state.get("tour_active"):
+    return None
+  cur = current_page_key()
+  steps = TOUR_STEPS
+  i = max(0, min(int(st.session_state.get("tour_step", 0)), len(steps) - 1))
+  if steps[i]["page"] != cur:
+    j = next((k for k in range(i, len(steps)) if steps[k]["page"] == cur), None)
+    if j is None and steps[i]["page"] in AUTH_PAGES and cur in AUTH_PAGES:
+      j = next((k for k, s in enumerate(steps) if s["page"] == cur), None)
+    if j is None:
+      return None  # tour waits until the user reaches the next page
+    i = j
+    st.session_state.tour_step = i
+  if steps[i].get("actions") and cur == "tracker":
+    st.session_state.show_actions = True
+  return i
+
+
+def tour_can_back(i):
+  if i <= 0:
+    return False
+  prev_page = TOUR_STEPS[i - 1]["page"]
+  cur = current_page_key()
+  if prev_page == cur:
+    return True
+  return (not st.session_state.get("logged_in")) and (
+      prev_page in AUTH_PAGES and cur in AUTH_PAGES
+  )
+
+
+def tour_back():
+  i = int(st.session_state.get("tour_step", 0))
+  if tour_can_back(i):
+    st.session_state.tour_step = i - 1
+    prev_page = TOUR_STEPS[i - 1]["page"]
+    if not st.session_state.get("logged_in") and prev_page in AUTH_PAGES:
+      st.session_state.auth_view = prev_page
+
+
+def tour_finish():
+  st.session_state.tour_active = False
+  st.session_state.tour_done = True
+  st.session_state.tour_scrolled = None
+  if st.session_state.get("logged_in"):
+    sync_to_db()
+  else:
+    st.session_state.tour_guest_skipped = True
+
+
+def tour_next():
+  i = int(st.session_state.get("tour_step", 0))
+  if i >= len(TOUR_STEPS) - 1:
+    tour_finish()
+    return
+  st.session_state.tour_step = i + 1
+  nxt_page = TOUR_STEPS[i + 1]["page"]
+  if not st.session_state.get("logged_in") and nxt_page in AUTH_PAGES:
+    st.session_state.auth_view = nxt_page
+
+
+def start_tour():
+  cur = current_page_key()
+  st.session_state.tour_active = True
+  st.session_state.tour_done = False
+  st.session_state.tour_scrolled = None
+  st.session_state.tour_step = next(
+      (k for k, s in enumerate(TOUR_STEPS) if s["page"] == cur), 0
+  )
+
+
+TOUR_CSS = """
+div[data-testid="stElementContainer"]:has(.tour-card-marker),
+div.element-container:has(.tour-card-marker) {
+    display: none !important;
+}
+div[data-testid="stVerticalBlock"]:has(.tour-card-marker):not(:has(div[data-testid="stVerticalBlock"] .tour-card-marker)) {
+    position: fixed !important;
+    left: 50% !important;
+    bottom: 22px !important;
+    transform: translateX(-50%) !important;
+    width: min(440px, calc(100vw - 24px)) !important;
+    z-index: 999992 !important;
+    background: #141915 !important;
+    border: 1px solid rgba(255, 255, 255, 0.1) !important;
+    border-radius: 26px !important;
+    padding: 20px 22px 16px 22px !important;
+    gap: 0.45rem !important;
+    box-shadow: 0 18px 50px rgba(0, 0, 0, 0.6),
+                0 0 0 1px rgba(48, 209, 88, 0.08),
+                0 -6px 30px rgba(48, 209, 88, 0.08) !important;
+}
+.tour-progress {
+    height: 4px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.08);
+    overflow: hidden;
+    margin-bottom: 12px;
+}
+.tour-progress-fill {
+    height: 100%;
+    border-radius: 999px;
+    background: linear-gradient(90deg, #30d158, #6fe08a);
+    transition: width 0.4s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.tour-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 10px;
+}
+.tour-kicker {
+    font-size: 0.7rem;
+    font-weight: 800;
+    letter-spacing: 1.6px;
+    text-transform: uppercase;
+    color: #30d158 !important;
+}
+.tour-count {
+    font-size: 0.74rem;
+    font-weight: 600;
+    color: #8e8e93 !important;
+}
+.tour-title {
+    font-size: 1.35rem;
+    font-weight: 800;
+    letter-spacing: -0.4px;
+    color: #ffffff !important;
+    margin-top: 2px;
+    line-height: 1.2;
+}
+.tour-text {
+    font-size: 0.87rem;
+    line-height: 1.6;
+    color: #a8b2a8 !important;
+    padding: 2px 0 6px 0;
+}
+div[data-testid="stHorizontalBlock"]:has(.st-key-tour_next) {
+    flex-wrap: nowrap !important;
+    align-items: center !important;
+    gap: 8px !important;
+    border-top: 1px solid rgba(255, 255, 255, 0.07);
+    padding-top: 12px;
+}
+div[data-testid="stHorizontalBlock"]:has(.st-key-tour_next) > div {
+    flex: 0 0 auto !important;
+    width: auto !important;
+    min-width: 0 !important;
+}
+div[data-testid="stHorizontalBlock"]:has(.st-key-tour_next) > div:nth-child(2) {
+    flex: 1 1 auto !important;
+}
+.stApp .st-key-tour_skip div.stButton > button,
+.stApp .st-key-tour_skip div.stButton > button:hover:not(:disabled),
+.stApp .st-key-tour_skip div.stButton > button:active:not(:disabled) {
+    width: auto !important;
+    min-height: 0 !important;
+    height: 36px !important;
+    padding: 0 6px !important;
+    background: transparent !important;
+    color: #8e8e93 !important;
+    border: none !important;
+    border-radius: 999px !important;
+    font-size: 0.8rem !important;
+    font-weight: 600 !important;
+    letter-spacing: 0 !important;
+    box-shadow: none !important;
+    filter: none !important;
+    transform: none !important;
+}
+.stApp .st-key-tour_skip div.stButton > button:hover:not(:disabled) {
+    color: #ffffff !important;
+    text-decoration: underline !important;
+}
+.stApp .st-key-tour_back div.stButton > button,
+.stApp .st-key-tour_back div.stButton > button:hover:not(:disabled),
+.stApp .st-key-tour_back div.stButton > button:active:not(:disabled) {
+    width: auto !important;
+    min-height: 0 !important;
+    height: 36px !important;
+    padding: 0 18px !important;
+    background: transparent !important;
+    color: #f5f5f7 !important;
+    border: 1px solid rgba(255, 255, 255, 0.16) !important;
+    border-radius: 999px !important;
+    font-size: 0.82rem !important;
+    font-weight: 700 !important;
+    letter-spacing: 0 !important;
+    box-shadow: none !important;
+    filter: none !important;
+    transform: none !important;
+}
+.stApp .st-key-tour_back div.stButton > button:hover:not(:disabled) {
+    background: rgba(255, 255, 255, 0.07) !important;
+    border-color: rgba(255, 255, 255, 0.3) !important;
+}
+.stApp .st-key-tour_back div.stButton > button:disabled {
+    opacity: 0.3 !important;
+}
+.stApp .st-key-tour_next div.stButton > button,
+.stApp .st-key-tour_next div.stButton > button:hover:not(:disabled),
+.stApp .st-key-tour_next div.stButton > button:active:not(:disabled) {
+    width: auto !important;
+    min-height: 0 !important;
+    height: 36px !important;
+    padding: 0 20px !important;
+    background: linear-gradient(135deg, #30d158, #21c354) !important;
+    color: #000000 !important;
+    border: none !important;
+    border-radius: 999px !important;
+    font-size: 0.82rem !important;
+    font-weight: 800 !important;
+    letter-spacing: 0.2px !important;
+    box-shadow: 0 2px 10px rgba(48, 209, 88, 0.22) !important;
+    filter: none !important;
+    transform: none !important;
+}
+.stApp .st-key-tour_next div.stButton > button:hover:not(:disabled) {
+    background: linear-gradient(135deg, #3fe068, #2ad460) !important;
+    box-shadow: 0 6px 18px rgba(48, 209, 88, 0.38) !important;
+}
+"""
+
+
+def tour_spotlight_css(sel, radius=None, dim_main=False):
+  prefix = "html body .stApp.stApp"
+  shadow = (
+      "0 0 0 3px #30d158, 0 0 0 9px rgba(48, 209, 88, 0.28),"
+      " 0 0 30px 10px rgba(48, 209, 88, 0.22),"
+      " 0 0 0 200vmax rgba(0, 0, 0, 0.74)"
+  )
+  is_button = sel.endswith("button")
+  targets = [f"{prefix} {sel}"]
+  if is_button:
+    for state in (":hover:not(:disabled)", ":active:not(:disabled)", ":disabled"):
+      targets.append(f"{prefix} {sel}{state}")
+  css = (
+      ",\n".join(targets)
+      + " {\n    position: relative !important;\n    z-index: 9990 !important;\n"
+      + f"    box-shadow: {shadow} !important;\n"
+      + (
+          ""
+          if is_button
+          else f"    border-radius: {radius or '16px'} !important;\n"
+      )
+      + "    transform: none !important;\n    filter: none !important;\n}\n"
+  )
+  if dim_main:
+    # Sidebar targets sit above the main area, so dim the main area separately
+    # (the spotlight shadow only dims inside the sidebar itself).
+    css += (
+        f"{prefix}::after {{\n    content: \"\";\n    position: fixed;\n"
+        "    top: 0;\n    right: 0;\n    bottom: 0;\n    left: 0;\n"
+        "    background: rgba(0, 0, 0, 0.74);\n    z-index: 9980;\n"
+        "    pointer-events: none;\n}\n"
+    )
+  return css
+
+
+def render_tour(idx):
+  if idx is None:
+    return
+  step = TOUR_STEPS[idx]
+  total = len(TOUR_STEPS)
+  step_text = step["text"]() if callable(step["text"]) else step["text"]
+  with st.container():
+    st.markdown(
+        '<span class="tour-card-marker"></span>', unsafe_allow_html=True
+    )
+    st.markdown(
+        "<style>"
+        + TOUR_CSS
+        + tour_spotlight_css(
+            step["sel"],
+            radius=step.get("radius"),
+            dim_main=bool(step.get("sidebar")),
+        )
+        + "</style>",
+        unsafe_allow_html=True,
+    )
+    st.markdown(
+        '<div class="tour-progress"><div class="tour-progress-fill"'
+        f' style="width:{(idx + 1) / total * 100:.0f}%"></div></div>'
+        '<div class="tour-head">'
+        f'<span class="tour-kicker">{html.escape(step["kicker"])}</span>'
+        f'<span class="tour-count">Step {idx + 1} of {total}</span>'
+        "</div>"
+        f'<div class="tour-title">{html.escape(step["title"].title())}</div>'
+        f'<div class="tour-text">{html.escape(step_text)}</div>',
+        unsafe_allow_html=True,
+    )
+    c_skip, _c_gap, c_back, c_next = st.columns([1, 2, 1, 1])
+    with c_skip:
+      st.button("Skip tour", key="tour_skip", on_click=tour_finish)
+    with c_back:
+      st.button(
+          "Back",
+          key="tour_back",
+          on_click=tour_back,
+          disabled=not tour_can_back(idx),
+      )
+    with c_next:
+      st.button(
+          f"{step.get('next', 'NEXT').capitalize()} →",
+          key="tour_next",
+          on_click=tour_next,
+      )
+
+    # Smoothly scroll the spotlighted element into view once per step. The
+    # script retries for a moment in case the element is still rendering.
+    if st.session_state.get("tour_scrolled") != idx:
+      st.session_state.tour_scrolled = idx
+      try:
+        components.html(
+            "<script>(function(){var sel="
+            + json.dumps(step["sel"])
+            + ";var tries=0;function go(){try{var el=window.parent.document"
+            ".querySelector(sel);if(el){el.scrollIntoView({block:'center',"
+            "behavior:'smooth'});return;}}catch(e){}"
+            "if(++tries<15){setTimeout(go,150);}}"
+            "setTimeout(go,250);})();</script>",
+            height=0,
+        )
+      except Exception:
+        pass
+
+
 # Apply the user's custom category names/codes before anything renders.
 refresh_category_display()
+tour_idx = tour_prepare()
 
 if not st.session_state.logged_in:
   if st.session_state.auth_view == "signup":
@@ -2590,15 +3354,19 @@ elif st.session_state.page == "profile":
       min_value=0.0,
       value=float(st.session_state.monthly_budget),
       step=500.0,
+      key="prof_period_budget",
   )
 
   start_date_input = st.date_input(
       "Week 1 Start Date",
       value=st.session_state.week_start_date,
+      key="prof_start_date",
   )
 
   st.write("")
-  if st.button("Save & Continue to Tracker", type="primary"):
+  if st.button(
+      "Save & Continue to Tracker", type="primary", key="btn_save_profile"
+  ):
     if not name_input.strip():
       st.warning("Please enter your name first.")
     elif monthly_budget_input <= 0:
@@ -2688,23 +3456,25 @@ elif st.session_state.page == "tracker":
     )
 
     active_tab = st.session_state.sidebar_tab
-    tab_week_col, tab_month_col = st.columns(2)
-    with tab_week_col:
-      st.button(
-          "Current Week",
-          key="tab_week_active" if active_tab == "week" else "tab_week_idle",
-          on_click=set_sidebar_tab,
-          args=("week",),
-          use_container_width=True,
-      )
-    with tab_month_col:
-      st.button(
-          "Period",
-          key="tab_month_active" if active_tab == "month" else "tab_month_idle",
-          on_click=set_sidebar_tab,
-          args=("month",),
-          use_container_width=True,
-      )
+    # Keyed container so the UI tour can spotlight the two sidebar tabs.
+    with st.container(key="tour_sidebar_tabs"):
+      tab_week_col, tab_month_col = st.columns(2)
+      with tab_week_col:
+        st.button(
+            "Current Week",
+            key="tab_week_active" if active_tab == "week" else "tab_week_idle",
+            on_click=set_sidebar_tab,
+            args=("week",),
+            use_container_width=True,
+        )
+      with tab_month_col:
+        st.button(
+            "Period",
+            key="tab_month_active" if active_tab == "month" else "tab_month_idle",
+            on_click=set_sidebar_tab,
+            args=("month",),
+            use_container_width=True,
+        )
 
     if active_tab == "week":
       st.markdown(
@@ -3060,37 +3830,50 @@ elif st.session_state.page == "tracker":
         sync_to_db()
         st.rerun()
 
-  st.subheader(f"Week {current_week_num} Category Vectors")
-  for row_start in range(0, len(CATEGORIES), 2):
-    v_cols = st.columns(2)
-    for j in range(2):
-      i = row_start + j
-      cat = CATEGORIES[i]
-      cat_vec = st.session_state.active_cat_vectors.get(cat) or []
-      cat_sum = current_week_vec[i]
-      vec_str = str(cat_vec) if cat_vec else "[0]"
-      cat_color = CAT_COLORS[cat]
-      max_v = max(cat_vec) if cat_vec else 0.0
-      bars_html = "".join(
-          f'<span class="cat-bar" style="height: '
-          f'{(max(10.0, (v / max_v) * 100.0) if max_v > 0 else 10.0):.0f}%;'
-          f' background: {cat_color};"></span>'
-          for v in cat_vec[-16:]
-      )
-      with v_cols[j]:
-        st.markdown(
-            '<div class="cat-card">'
-            f'<div class="cat-card-title">{html.escape(cat_label(cat))} ({html.escape(CAT_CODES[cat])})</div>'
-            '<div class="cat-card-sub">This week</div>'
-            f'<div class="cat-card-val" style="color: {cat_color} !important;">₱{cat_sum:,.2f}</div>'
-            f'<div class="cat-bars">{bars_html}</div>'
-            f'<div class="cat-card-vec">Vec: {vec_str}</div>'
-            "</div>",
-            unsafe_allow_html=True,
+  # Keyed container so the UI tour can spotlight the 2x2 category cards.
+  with st.container(key="tour_cat_cards"):
+    st.subheader(f"Week {current_week_num} Category Vectors")
+    for row_start in range(0, len(CATEGORIES), 2):
+      v_cols = st.columns(2)
+      for j in range(2):
+        i = row_start + j
+        cat = CATEGORIES[i]
+        cat_vec = st.session_state.active_cat_vectors.get(cat) or []
+        cat_sum = current_week_vec[i]
+        vec_str = str(cat_vec) if cat_vec else "[0]"
+        cat_color = CAT_COLORS[cat]
+        max_v = max(cat_vec) if cat_vec else 0.0
+        bars_html = "".join(
+            f'<span class="cat-bar" style="height: '
+            f'{(max(10.0, (v / max_v) * 100.0) if max_v > 0 else 10.0):.0f}%;'
+            f' background: {cat_color};"></span>'
+            for v in cat_vec[-16:]
         )
+        with v_cols[j]:
+          st.markdown(
+              '<div class="cat-card">'
+              f'<div class="cat-card-title">{html.escape(cat_label(cat))} ({html.escape(CAT_CODES[cat])})</div>'
+              '<div class="cat-card-sub">This week</div>'
+              f'<div class="cat-card-val" style="color: {cat_color} !important;">₱{cat_sum:,.2f}</div>'
+              f'<div class="cat-bars">{bars_html}</div>'
+              f'<div class="cat-card-vec">Vec: {vec_str}</div>'
+              "</div>",
+              unsafe_allow_html=True,
+          )
 
-  if st.session_state.active_entries:
-    with st.expander("Logged Expenses This Week", expanded=False):
+  # The expander is always rendered (even with no entries) inside a keyed
+  # container, so the UI tour always has a real element to spotlight.
+  with st.container(key="tour_logged_expenses"):
+    logged_expander = st.expander("Logged Expenses This Week", expanded=False)
+
+  if not st.session_state.active_entries:
+    with logged_expander:
+      st.caption(
+          "No expenses logged this week yet. Use '+ Add Expense' to log one,"
+          " then come back here to search, edit or delete it."
+      )
+  else:
+    with logged_expander:
       filter_cat = st.selectbox(
           "Filter by Category",
           ["All"] + CATEGORIES,
@@ -3284,7 +4067,11 @@ elif st.session_state.page == "tracker":
     month_names = [f"Period {m['month_num']}" for m in months_list]
     chosen_m_label = st.selectbox("Select Period", month_names)
 
-    if st.button("Calculate Total Period Expense", type="primary"):
+    if st.button(
+        "Calculate Total Period Expense",
+        type="primary",
+        key="btn_calc_period",
+    ):
       st.session_state.calc_month_label = chosen_m_label
       st.rerun()
 
@@ -3395,7 +4182,11 @@ elif st.session_state.page == "tracker":
               )
           )
 
-    if st.button("Compare Period A and Period B", type="primary"):
+    if st.button(
+        "Compare Period A and Period B",
+        type="primary",
+        key="btn_compare_periods",
+    ):
       result_vec = subtract_vectors(month_b_vec, month_a_vec)
 
       ones_a = [1.0] * len(month_a_vec)
@@ -3429,3 +4220,7 @@ elif st.session_state.page == "tracker":
           "**Overall Percentage Change (Period B vs Period A):**"
           f" {sign_overall}{overall_pct}%"
       )
+
+
+# Draw the UI tour overlay + step card last so it sits on top of every page.
+render_tour(tour_idx)
