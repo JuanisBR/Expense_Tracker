@@ -1687,14 +1687,14 @@ def hud_show_description(title, desc_html):
 
 TRACKER_CSS = """
 .stApp {
-    background: radial-gradient(ellipse 70% 50% at 8% 108%, rgba(36, 74, 38, 0.32), transparent 70%), linear-gradient(180deg, #0a0d0a 0%, #0d120d 100%) !important;
+    background: #2b2e2b !important;
 }
 .stApp [data-testid="stAppViewContainer"],
 .stApp [data-testid="stHeader"] {
     background: transparent !important;
 }
 .stApp section[data-testid="stSidebar"] {
-    background: #151715 !important;
+    background: #141815 !important;
     border-right: 1px solid rgba(255, 255, 255, 0.05) !important;
 }
 .stApp section[data-testid="stSidebar"] [data-testid="stSidebarContent"] {
@@ -1719,7 +1719,7 @@ div.element-container:has(.sb-footer-marker) {
 /* ---- budget card ---- */
 div[data-testid="stHorizontalBlock"]:has(.budget-card-marker) {
     position: relative !important;
-    background: #141915 !important;
+    background: #1b211c !important;
     border: 1px solid rgba(255, 255, 255, 0.07) !important;
     border-radius: 26px !important;
     padding: 22px 26px !important;
@@ -1810,7 +1810,15 @@ div[data-testid="stHorizontalBlock"]:has(.budget-card-marker) .ring-foot {
 /* ---- sidebar ---- */
 .sb-logo {
     line-height: 0;
-    padding: 2px 0 10px 2px;
+    padding: 2px 0 6px 2px;
+}
+/* keep the logo pinned to the top of the sidebar while the list scrolls */
+.stApp section[data-testid="stSidebar"] div[data-testid="stVerticalBlock"] > div:has(.sb-logo) {
+    position: sticky !important;
+    top: 0;
+    z-index: 6;
+    background: #141815;
+    padding: 6px 0 8px 0;
 }
 .sb-heading {
     font-size: 0.7rem;
@@ -1878,16 +1886,58 @@ div[data-testid="stHorizontalBlock"]:has(.budget-card-marker) .ring-foot {
 }
 
 .stApp section[data-testid="stSidebar"] div[data-testid="stVerticalBlock"]:has(.sb-logo):has(.sb-footer-marker) {
-    min-height: calc(100vh - 5rem);
+    flex: 1 1 0 !important;
+    height: 100% !important;
+    min-height: 0 !important;
     display: flex !important;
     flex-direction: column !important;
+}
+/* lock the whole sidebar to the screen so only the records list can scroll */
+.stApp section[data-testid="stSidebar"] [data-testid="stSidebarContent"] {
+    height: 100% !important;
+    overflow: hidden !important;
+    display: flex !important;
+    flex-direction: column !important;
+}
+.stApp section[data-testid="stSidebar"] [data-testid="stSidebarHeader"] {
+    flex: 0 0 auto !important;
+    height: 2.4rem !important;
+    min-height: 0 !important;
+    padding-top: 0.4rem !important;
+    padding-bottom: 0 !important;
+    margin-bottom: 0 !important;
+}
+.stApp section[data-testid="stSidebar"] [data-testid="stSidebarUserContent"] {
+    flex: 1 1 0 !important;
+    min-height: 0 !important;
+    overflow: hidden !important;
+    display: flex !important;
+    flex-direction: column !important;
+    padding-top: 0 !important;
+    padding-bottom: 1rem !important;
+}
+.stApp section[data-testid="stSidebar"] [data-testid="stSidebarUserContent"] > div {
+    flex: 1 1 0 !important;
+    min-height: 0 !important;
+}
+/* only the records list scrolls; logo, tabs and the profile footer stay put */
+.stApp section[data-testid="stSidebar"] div[data-testid="stVerticalBlock"] > .st-key-sb_records,
+.stApp section[data-testid="stSidebar"] div[data-testid="stVerticalBlock"] > div:has(> .st-key-sb_records) {
+    flex: 1 1 0 !important;
+    min-height: 0 !important;
+    overflow-y: auto !important;
+    overflow-x: hidden !important;
+    padding-right: 4px;
+}
+.stApp section[data-testid="stSidebar"] div[data-testid="stVerticalBlock"] > div:has(.sb-footer-marker) {
+    flex-shrink: 0 !important;
 }
 .stApp section[data-testid="stSidebar"] div[data-testid="stVerticalBlock"] > div:has(.sb-footer-marker) {
     margin-top: auto !important;
     position: sticky !important;
     bottom: 0;
     z-index: 5;
-    background: #151715;
+    background: #141815;
     padding: 8px 0 8px 0;
 }
 .stApp section[data-testid="stSidebar"] div[data-testid="stHorizontalBlock"]:has(.sb-footer-marker) {
@@ -2035,6 +2085,101 @@ div[data-testid="stHorizontalBlock"]:has(.budget-card-marker) .ring-foot {
 # ---------------------------------------------------------------------------
 # Landing page + split-card Sign Up / Log In views
 # ---------------------------------------------------------------------------
+
+# Shared "login page" look for the Profile and Tracker pages: soft green-grey
+# backdrop, one dark card holding the content, Poppins, rounded green-tinted
+# inputs. (Must be injected first in its <style> tag because of the @import.)
+THEME_CSS = """
+@import url('https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600;700;800&display=swap');
+.stApp {
+    background: #2b2e2b !important;
+    min-height: 100vh;
+}
+.stApp [data-testid="stAppViewContainer"],
+.stApp [data-testid="stHeader"] {
+    background: transparent !important;
+}
+.stApp [data-testid="stMarkdownContainer"],
+.stApp [data-testid="stCaptionContainer"],
+.stApp [data-testid="stHeading"],
+.stApp h1, .stApp h2, .stApp h3,
+.stApp label, .stApp label p,
+.stApp input, .stApp textarea,
+.stApp button, .stApp button p {
+    font-family: 'Poppins', sans-serif !important;
+}
+
+/* ---- the content card ---- */
+.stApp [data-testid="stMainBlockContainer"],
+.stApp .block-container {
+    background: #141815 !important;
+    border: 1px solid rgba(255, 255, 255, 0.06) !important;
+    border-radius: 18px !important;
+    box-shadow: 0 24px 60px rgba(0, 0, 0, 0.45) !important;
+    max-width: 760px !important;
+    width: calc(100% - 32px) !important;
+    padding: 2.2rem 2.4rem 2.4rem 2.4rem !important;
+    margin: 2.2rem auto 2.4rem auto !important;
+}
+
+/* ---- inputs (same tint as the login form) ---- */
+input, textarea, select {
+    background-color: transparent !important;
+}
+div[data-baseweb="input"],
+div[data-baseweb="select"] > div:first-child {
+    border: 1px solid transparent !important;
+}
+div[data-baseweb="input"] > div,
+div[data-baseweb="base-input"],
+div[data-baseweb="select"] > div {
+    background-color: #242a24 !important;
+    border-color: transparent !important;
+    border-radius: 8px !important;
+}
+div[data-baseweb="input"],
+div[data-baseweb="select"] > div:first-child {
+    border-radius: 8px !important;
+}
+div[data-baseweb="input"]:focus-within {
+    border-color: rgba(120, 190, 110, 0.55) !important;
+}
+div[data-testid="stNumberInput"] button {
+    background-color: #2d352d !important;
+}
+div[data-baseweb="popover"] ul,
+div[data-baseweb="popover"] li,
+div[role="listbox"] {
+    background-color: #242a24 !important;
+}
+div[role="dialog"] {
+    background-color: #181d19 !important;
+    border: 1px solid rgba(255, 255, 255, 0.08) !important;
+    border-radius: 18px !important;
+}
+
+/* ---- inner panels: a touch lighter than the card so they stay visible ---- */
+div[data-testid="stExpander"] {
+    background-color: #1a201b !important;
+    border-color: rgba(255, 255, 255, 0.07) !important;
+}
+.stApp .cat-card {
+    background: #1a201b;
+}
+.stApp div[data-testid="stVerticalBlockBorderWrapper"]:has(.op-box-marker):not(:has(div[data-testid="stVerticalBlockBorderWrapper"] .op-box-marker)) {
+    background: #1a201b !important;
+    border-color: rgba(255, 255, 255, 0.07) !important;
+}
+
+@media (max-width: 768px) {
+    .stApp [data-testid="stMainBlockContainer"],
+    .stApp .block-container {
+        padding: 1.4rem 1rem 1.6rem 1rem !important;
+        margin: 1rem auto 1.2rem auto !important;
+        width: calc(100% - 20px) !important;
+    }
+}
+"""
 
 USERNAME_RE = re.compile(r"^[A-Za-z0-9_.-]{3,30}$")
 
@@ -3292,6 +3437,7 @@ elif st.session_state.page == "profile":
       f'<div class="app-kicker" style="font-size: 1.05rem; letter-spacing: 2px; margin-bottom: 0;">E.T • EXPENSE TRACKER</div>'
       f"</div>"
   )
+  st.markdown("<style>" + THEME_CSS + "</style>", unsafe_allow_html=True)
   st.markdown(profile_kicker_html, unsafe_allow_html=True)
   st.title("Create Your Profile")
   st.write(
@@ -3451,7 +3597,7 @@ elif st.session_state.page == "tracker":
 
   with st.sidebar:
     st.markdown(
-        f'<div class="sb-logo">{brand_logo_html(34)}</div>',
+        f'<div class="sb-logo">{brand_logo_html(60)}</div>',
         unsafe_allow_html=True,
     )
 
@@ -3476,65 +3622,67 @@ elif st.session_state.page == "tracker":
             use_container_width=True,
         )
 
-    if active_tab == "week":
-      st.markdown(
-          f'<div class="sb-heading">Week {st.session_state.week_counter}'
-          " (Current)</div>",
-          unsafe_allow_html=True,
-      )
-      if not st.session_state.active_entries:
-        st.caption("No expenses logged this week yet.")
-      else:
-        for idx, item in enumerate(st.session_state.active_entries):
-          rec_col, del_col = st.columns([4, 1])
-          with rec_col:
-            st.write(
-                f"**{item['name']}** - ₱{item['price']:,.2f}"
-                f" [{CAT_CODES[item['category']]}]"
-            )
-          with del_col:
-            if st.button("🗑️", key=f"sidebar_del_{idx}", help="Delete expense"):
-              hud_confirm_delete_expense(idx, item.get("id"))
-    else:
-      st.markdown(
-          '<div class="sb-heading">Period Breakdown</div>',
-          unsafe_allow_html=True,
-      )
-      for m_data in months_list:
+    # Only the records scroll; logo, tabs and the profile footer stay put.
+    with st.container(key="sb_records"):
+      if active_tab == "week":
         st.markdown(
-            '<div class="sb-month">'
-            '<div class="sb-month-top">'
-            f'<span>Period {m_data["month_num"]}</span>'
-            f'<strong>₱{m_data["total"]:,.2f}</strong>'
-            "</div>"
-            + sb_vector_grid(m_data["vector"])
-            + "</div>",
+            f'<div class="sb-heading">Week {st.session_state.week_counter}'
+            " (Current)</div>",
             unsafe_allow_html=True,
         )
-        for w_pos, w_rec in enumerate(m_data["weeks"]):
-          g_idx = (m_data["month_num"] - 1) * WEEKS_PER_PERIOD + w_pos
-          is_active_week = g_idx >= len(st.session_state.saved_weeks)
-          w_col, w_del_col = st.columns([4, 1])
-          with w_col:
-            st.markdown(
-                '<span class="sb-week-row-marker"></span>'
-                '<div class="sb-week">'
-                '<div class="sb-week-title">'
-                f'<strong>Week {w_rec["week_num"]}</strong>'
-                f' - {w_rec["date_range"]}</div>'
-                f'<div class="sb-week-total">Total: <strong>₱{w_rec["total"]:,.2f}</strong></div>'
-                + sb_vector_grid(w_rec.get("vector"))
-                + "</div>",
-                unsafe_allow_html=True,
-            )
-          with w_del_col:
-            if not is_active_week:
-              if st.button(
-                  "🗑️",
-                  key=f"saved_week_del_{g_idx}",
-                  help="Delete recorded week",
-              ):
-                hud_confirm_delete_week(g_idx)
+        if not st.session_state.active_entries:
+          st.caption("No expenses logged this week yet.")
+        else:
+          for idx, item in enumerate(st.session_state.active_entries):
+            rec_col, del_col = st.columns([4, 1])
+            with rec_col:
+              st.write(
+                  f"**{item['name']}** - ₱{item['price']:,.2f}"
+                  f" [{CAT_CODES[item['category']]}]"
+              )
+            with del_col:
+              if st.button("🗑️", key=f"sidebar_del_{idx}", help="Delete expense"):
+                hud_confirm_delete_expense(idx, item.get("id"))
+      else:
+        st.markdown(
+            '<div class="sb-heading">Period Breakdown</div>',
+            unsafe_allow_html=True,
+        )
+        for m_data in months_list:
+          st.markdown(
+              '<div class="sb-month">'
+              '<div class="sb-month-top">'
+              f'<span>Period {m_data["month_num"]}</span>'
+              f'<strong>₱{m_data["total"]:,.2f}</strong>'
+              "</div>"
+              + sb_vector_grid(m_data["vector"])
+              + "</div>",
+              unsafe_allow_html=True,
+          )
+          for w_pos, w_rec in enumerate(m_data["weeks"]):
+            g_idx = (m_data["month_num"] - 1) * WEEKS_PER_PERIOD + w_pos
+            is_active_week = g_idx >= len(st.session_state.saved_weeks)
+            w_col, w_del_col = st.columns([4, 1])
+            with w_col:
+              st.markdown(
+                  '<span class="sb-week-row-marker"></span>'
+                  '<div class="sb-week">'
+                  '<div class="sb-week-title">'
+                  f'<strong>Week {w_rec["week_num"]}</strong>'
+                  f' - {w_rec["date_range"]}</div>'
+                  f'<div class="sb-week-total">Total: <strong>₱{w_rec["total"]:,.2f}</strong></div>'
+                  + sb_vector_grid(w_rec.get("vector"))
+                  + "</div>",
+                  unsafe_allow_html=True,
+              )
+            with w_del_col:
+              if not is_active_week:
+                if st.button(
+                    "🗑️",
+                    key=f"saved_week_del_{g_idx}",
+                    help="Delete recorded week",
+                ):
+                  hud_confirm_delete_week(g_idx)
 
     foot_name = (st.session_state.user_name or "").strip() or (
         st.session_state.auth_username or ""
@@ -3597,7 +3745,9 @@ elif st.session_state.page == "tracker":
   progress_opacity = 1 if fill_pct > 0 else 0
   cap_deg = (fill_pct / 100.0) * 360
 
-  st.markdown("<style>" + TRACKER_CSS + "</style>", unsafe_allow_html=True)
+  st.markdown(
+      "<style>" + THEME_CSS + TRACKER_CSS + "</style>", unsafe_allow_html=True
+  )
 
   raw_user_name = (st.session_state.user_name or "").strip()
   if raw_user_name:
