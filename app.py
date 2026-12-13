@@ -596,7 +596,6 @@ DEFAULTS = {
     "tour_step": 0,
     "tour_done": False,
     "tour_guest_skipped": False,
-    "tour_scrolled": None,
 }
 for k, v in DEFAULTS.items():
   if k not in st.session_state:
@@ -2581,7 +2580,6 @@ def tour_back():
 def tour_finish():
   st.session_state.tour_active = False
   st.session_state.tour_done = True
-  st.session_state.tour_scrolled = None
   if st.session_state.get("logged_in"):
     sync_to_db()
   else:
@@ -2603,7 +2601,6 @@ def start_tour():
   cur = current_page_key()
   st.session_state.tour_active = True
   st.session_state.tour_done = False
-  st.session_state.tour_scrolled = None
   st.session_state.tour_step = next(
       (k for k, s in enumerate(TOUR_STEPS) if s["page"] == cur), 0
   )
@@ -2614,20 +2611,71 @@ div[data-testid="stElementContainer"]:has(.tour-card-marker),
 div.element-container:has(.tour-card-marker) { display: none !important; }
 div[data-testid="stVerticalBlock"]:has(.tour-card-marker):not(:has(div[data-testid="stVerticalBlock"] .tour-card-marker)) {
     position: fixed !important;
-    left: 50% !important;
-    bottom: 22px !important;
-    transform: translateX(-50%) !important;
-    width: min(440px, calc(100vw - 24px)) !important;
+    top: 50% !important;
+    bottom: auto !important;
+    right: 16px !important;
+    left: auto !important;
+    transform: translateY(-50%) !important;
+    width: 290px !important;
+    height: auto !important;
+    display: flex !important;
+    flex-direction: column !important;
+    justify-content: flex-start !important;
+    flex-wrap: nowrap !important;
+    box-sizing: border-box !important;
+    overflow: hidden !important;
     z-index: 999992 !important;
     background: #141915 !important;
     border: 1px solid rgba(255, 255, 255, 0.1) !important;
     border-radius: 26px !important;
-    padding: 20px 22px 16px 22px !important;
+    padding: 20px 18px 16px 18px !important;
     gap: 0.45rem !important;
     box-shadow: 0 18px 50px rgba(0, 0, 0, 0.6),
                 0 0 0 1px rgba(48, 209, 88, 0.08),
                 0 -6px 30px rgba(48, 209, 88, 0.08) !important;
 }
+div[data-testid="stElementContainer"]:has(.tour-card-marker) ~ div[data-testid="stElementContainer"]:has(iframe[height="0"]) { display: none !important; }
+div[data-testid="stVerticalBlock"]:has(.tour-card-marker):not(:has(div[data-testid="stVerticalBlock"] .tour-card-marker)) > div:has(style) { display: none !important; }
+div[data-testid="stVerticalBlock"]:has(.tour-card-marker):not(:has(div[data-testid="stVerticalBlock"] .tour-card-marker)) > div:has(.tour-text) {
+    flex: 0 1 auto !important; min-height: 0 !important; overflow-y: auto !important; scrollbar-width: thin;
+}
+div[data-testid="stVerticalBlock"]:has(.tour-card-marker):not(:has(div[data-testid="stVerticalBlock"] .tour-card-marker)) > div:has(.st-key-tour_next) {
+    flex: 0 0 auto !important;
+}
+@media (min-width: 901px) {
+    html body .stApp.stApp .block-container,
+    html body .stApp.stApp [data-testid="stMainBlockContainer"] {
+        width: min(760px, calc(100% - 354px)) !important;
+        max-width: min(760px, calc(100% - 354px)) !important;
+        margin-left: max(16px, calc((100% - 1098px) / 2)) !important;
+        margin-right: auto !important;
+    }
+    /* Landing and auth pages are full width, so they only give up the card's column. */
+    html body .stApp.stApp:has(.landing-hero, .auth-card-marker) .block-container,
+    html body .stApp.stApp:has(.landing-hero, .auth-card-marker) [data-testid="stMainBlockContainer"] {
+        width: calc(100% - 322px) !important;
+        max-width: calc(100% - 322px) !important;
+        margin-left: 0 !important;
+        margin-right: auto !important;
+        align-self: flex-start !important;
+    }
+}
+@media (max-width: 900px) {
+    div[data-testid="stVerticalBlock"]:has(.tour-card-marker):not(:has(div[data-testid="stVerticalBlock"] .tour-card-marker)) {
+        top: auto !important; bottom: 12px !important; right: 12px !important; transform: none !important;
+        width: calc(100vw - 24px) !important; max-height: 45vh !important;
+        border-radius: 20px !important; padding: 14px 16px 12px 16px !important;
+    }
+    /* Extra room so any highlighted item can be scrolled above the card. */
+    html body .stApp.stApp .block-container,
+    html body .stApp.stApp [data-testid="stMainBlockContainer"] { padding-bottom: 55vh !important; }
+    .tour-step:not(.is-current) { display: none; }
+    .tour-title { font-size: 1.1rem; }
+    .tour-text { font-size: 0.8rem; line-height: 1.45; }
+}
+.tour-stack { display: grid; }
+.tour-step { grid-area: 1 / 1; visibility: hidden; }
+.tour-step.is-current { visibility: visible; }
 .tour-progress { height: 4px; border-radius: 999px; background: rgba(255, 255, 255, 0.08); overflow: hidden; margin-bottom: 12px; }
 .tour-progress-fill { height: 100%; border-radius: 999px; background: linear-gradient(90deg, #30d158, #6fe08a); transition: width 0.4s cubic-bezier(0.22, 1, 0.36, 1); }
 .tour-head { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; }
@@ -2655,7 +2703,7 @@ div[data-testid="stHorizontalBlock"]:has(.st-key-tour_next) > div:nth-child(2) {
 .stApp .st-key-tour_back div.stButton > button,
 .stApp .st-key-tour_back div.stButton > button:hover:not(:disabled),
 .stApp .st-key-tour_back div.stButton > button:active:not(:disabled) {
-    width: auto !important; min-height: 0 !important; height: 36px !important; padding: 0 18px !important;
+    width: auto !important; min-height: 0 !important; height: 36px !important; padding: 0 14px !important;
     background: transparent !important; color: #f5f5f7 !important; border: 1px solid rgba(255, 255, 255, 0.16) !important;
     border-radius: 999px !important; font-size: 0.82rem !important; font-weight: 700 !important;
     box-shadow: none !important; filter: none !important; transform: none !important;
@@ -2665,7 +2713,7 @@ div[data-testid="stHorizontalBlock"]:has(.st-key-tour_next) > div:nth-child(2) {
 .stApp .st-key-tour_next div.stButton > button,
 .stApp .st-key-tour_next div.stButton > button:hover:not(:disabled),
 .stApp .st-key-tour_next div.stButton > button:active:not(:disabled) {
-    width: auto !important; min-height: 0 !important; height: 36px !important; padding: 0 20px !important;
+    width: auto !important; min-height: 0 !important; height: 36px !important; padding: 0 14px !important;
     background: linear-gradient(135deg, #30d158, #21c354) !important; color: #000000 !important;
     border: none !important; border-radius: 999px !important; font-size: 0.82rem !important; font-weight: 800 !important;
     box-shadow: 0 2px 10px rgba(48, 209, 88, 0.22) !important; filter: none !important; transform: none !important;
@@ -2674,6 +2722,86 @@ div[data-testid="stHorizontalBlock"]:has(.st-key-tour_next) > div:nth-child(2) {
     background: linear-gradient(135deg, #3fe068, #2ad460) !important;
     box-shadow: 0 6px 18px rgba(48, 209, 88, 0.38) !important;
 }
+"""
+
+
+TOUR_JS = """
+<script>
+(function () {
+  var SEL = __SEL__;
+  var win = window.parent, doc = win.document;
+  var PROPS = ["top", "bottom"];
+  var card = null, scrolled = false, ticks = 0;
+
+  function clamp(v, lo, hi) { return Math.max(lo, Math.min(v, hi)); }
+  function set(el, prop, val) {
+    if (el.style.getPropertyValue(prop) !== val) el.style.setProperty(prop, val, "important");
+  }
+  function findCard() {
+    var m = doc.querySelector(".tour-card-marker");
+    return m ? m.closest('[data-testid="stVerticalBlock"]') : null;
+  }
+  function overlap(a, t) {
+    var w = Math.min(a.x + a.w, t.right + 12) - Math.max(a.x, t.left - 12);
+    var h = Math.min(a.y + a.h, t.bottom + 12) - Math.max(a.y, t.top - 12);
+    return w > 0 && h > 0 ? w * h : 0;
+  }
+
+  // Desktop: CSS docks the card on the right. Small screens: bottom, or top
+  // when the bottom would cover the highlighted item.
+  function place(t, vw, vh) {
+    var r = card.getBoundingClientRect();
+    if (vw <= 900) {
+      var h = r.height;
+      var low = overlap({ x: r.left, y: vh - h - 12, w: r.width, h: h }, t);
+      var high = overlap({ x: r.left, y: 12, w: r.width, h: h }, t);
+      var top = low > 0 && high < low;
+      set(card, "top", top ? "12px" : "auto");
+      set(card, "bottom", top ? "auto" : "12px");
+    } else {
+      PROPS.forEach(function (p) { card.style.removeProperty(p); });
+    }
+  }
+
+  // Scroll the target into view; on small screens keep it above the card.
+  function scrollToTarget(el, vw) {
+    if (vw <= 900) el.style.scrollMarginTop = "70px";
+    el.scrollIntoView({ block: vw <= 900 ? "start" : "center", behavior: "smooth" });
+  }
+
+  function update() {
+    try {
+      card = findCard();
+      if (!card) return;
+      var el = doc.querySelector(SEL);
+      var vw = doc.documentElement.clientWidth, vh = win.innerHeight;
+      if (!el) return;
+      var r = el.getBoundingClientRect();
+      var t = { left: r.left, right: r.right, top: r.top, bottom: r.bottom };
+      // Collapsed sidebar: point at the button that opens it (top left).
+      var hidden = r.width === 0 || r.right <= 0;
+      if (hidden) t = { left: 8, right: 44, top: 8, bottom: 44 };
+      // Wait a moment so Streamlit finishes laying out before the one-time scroll.
+      if (!scrolled && ++ticks >= 3) {
+        scrolled = true;
+        if (!hidden) scrollToTarget(el, vw);
+      }
+      place(t, vw, vh);
+    } catch (e) {}
+  }
+
+  var timer = setInterval(update, 100);
+  win.addEventListener("scroll", update, true);
+  win.addEventListener("resize", update);
+  window.addEventListener("pagehide", function () {
+    clearInterval(timer);
+    win.removeEventListener("scroll", update, true);
+    win.removeEventListener("resize", update);
+    if (card) PROPS.forEach(function (p) { card.style.removeProperty(p); });
+  });
+  update();
+})();
+</script>
 """
 
 
@@ -2715,7 +2843,14 @@ def render_tour(idx):
     return
   step = TOUR_STEPS[idx]
   total = len(TOUR_STEPS)
-  step_text = step["text"]() if callable(step["text"]) else step["text"]
+  stack = "".join(
+      f'<div class="tour-step{" is-current" if k == idx else ""}">'
+      f'<div class="tour-title">{html.escape(s["title"].title())}</div>'
+      '<div class="tour-text">'
+      f'{html.escape(s["text"]() if callable(s["text"]) else s["text"])}'
+      "</div></div>"
+      for k, s in enumerate(TOUR_STEPS)
+  )
   with st.container():
     st.markdown('<span class="tour-card-marker"></span>', unsafe_allow_html=True)
     st.markdown(
@@ -2736,8 +2871,7 @@ def render_tour(idx):
         f'<span class="tour-kicker">{html.escape(step["kicker"])}</span>'
         f'<span class="tour-count">Step {idx + 1} of {total}</span>'
         "</div>"
-        f'<div class="tour-title">{html.escape(step["title"].title())}</div>'
-        f'<div class="tour-text">{html.escape(step_text)}</div>',
+        f'<div class="tour-stack">{stack}</div>',
         unsafe_allow_html=True,
     )
     c_skip, _c_gap, c_back, c_next = st.columns([1, 2, 1, 1])
@@ -2757,21 +2891,14 @@ def render_tour(idx):
           on_click=tour_next,
       )
 
-    if st.session_state.get("tour_scrolled") != idx:
-      st.session_state.tour_scrolled = idx
-      try:
-        components.html(
-            "<script>(function(){var sel="
-            + json.dumps(step["sel"])
-            + ";var tries=0;function go(){try{var el=window.parent.document"
-            ".querySelector(sel);if(el){el.scrollIntoView({block:'center',"
-            "behavior:'smooth'});return;}}catch(e){}"
-            "if(++tries<15){setTimeout(go,150);}}"
-            "setTimeout(go,250);})();</script>",
-            height=0,
-        )
-      except Exception:
-        pass
+    # Keeps the card clear of the target and scrolls to it.
+    # Rendered on every run so it stays alive for as long as the step is shown.
+    try:
+      components.html(
+          TOUR_JS.replace("__SEL__", json.dumps(step["sel"])), height=0
+      )
+    except Exception:
+      pass
 
 
 # Main screen routing
