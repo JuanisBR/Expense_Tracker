@@ -732,7 +732,7 @@ def get_current_cycle_finished_spent():
   )
 
 
-# Delete expense confirmation modal
+# Delete expense confirmation 
 @st.dialog("Confirm Delete Expense")
 def hud_confirm_delete_expense(entry_idx, entry_id):
   if entry_id:
@@ -800,7 +800,7 @@ def hud_confirm_delete_week(week_idx):
       st.rerun()
 
 
-# Linear algebra formula modal
+# Linear algebra ( View Total Expense ) 
 @st.dialog("Linear Algebra Formula")
 def hud_show_formula(action_num):
   codes = [CAT_CODES[c] for c in CATEGORIES]
@@ -948,7 +948,7 @@ def hud_add_expense():
       st.rerun()
 
 
-# Set weekly budget modal
+# Set weekly budget 
 @st.dialog("Set Budget Per Week")
 def hud_set_budget():
   monthly_cap = round_money(st.session_state.monthly_budget)
@@ -1000,7 +1000,7 @@ def hud_set_budget():
       st.rerun()
 
 
-# Week daily breakdown modal
+# Week daily breakdown 
 @st.dialog("Week Daily Breakdown")
 def hud_week_details(week_record):
   st.subheader(f"Week {week_record['week_num']} ({week_record['date_range']})")
@@ -1177,7 +1177,7 @@ def render_guide():
   st.markdown(cards, unsafe_allow_html=True)
 
 
-# Profile, settings, guide, and about modal
+# Profile, settings, guide, and about
 @st.dialog("Info")
 def hud_user_profile():
   cols = st.columns(4)
@@ -1366,7 +1366,7 @@ def hud_user_profile():
     st.write("**Submitted to:**\n\nLauren Gillianne Closas")
 
 
-# Week menu and feature description modals
+# Week menu and feature description 
 @st.dialog("Week Options")
 def hud_card_menu(week_num, date_label, status_text, remaining_monthly):
   st.write(f"**Week {week_num}** ({date_label})")
