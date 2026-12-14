@@ -1,6 +1,7 @@
 # Imports and setup
 import base64
 import calendar
+import copy
 import datetime
 import hashlib
 import hmac
@@ -39,13 +40,54 @@ def brand_logo_html(size=46):
   )
 
 
-# Connect to supabase once
+# Connect to supabase once; None means run on local session storage
 @st.cache_resource
 def init_supabase():
-  return create_client(st.secrets["SUPABASE_URL"], st.secrets["SUPABASE_KEY"])
+  try:
+    url = st.secrets["SUPABASE_URL"]
+    key = st.secrets["SUPABASE_KEY"]
+  except Exception as e:
+    # No secrets.toml, or a key is missing from it.
+    print(f"Supabase not configured, using local session storage: {e}")
+    return None
+  if not url or not key:
+    return None
+  return create_client(url, key)
 
 
 supabase = init_supabase()
+
+
+# User storage: Supabase when configured, otherwise st.session_state
+def local_users():
+  return st.session_state.setdefault("local_users", {})
+
+
+def fetch_user_row(username):
+  if supabase is None:
+    return copy.deepcopy(local_users().get(username))
+  res = supabase.table("users").select("*").eq("username", username).execute()
+  return next(
+      (row for row in (res.data or []) if row.get("username") == username), None
+  )
+
+
+def insert_user(row):
+  if supabase is None:
+    local_users()[row["username"]] = copy.deepcopy(row)
+    return
+  supabase.table("users").insert(row).execute()
+
+
+def update_user(username, fields):
+  if supabase is None:
+    users = local_users()
+    if username in users:
+      row = users.pop(username)
+      row.update(copy.deepcopy(fields))
+      users[row["username"]] = row
+    return
+  supabase.table("users").update(fields).eq("username", username).execute()
 
 
 # Password helpers
@@ -150,13 +192,14 @@ def load_tracker_data(data):
   st.session_state.saved_weeks = loaded_weeks
 
 
-# Save changes to supabase
+# Save changes to the user store
 def sync_to_db():
   if st.session_state.get("logged_in") and st.session_state.get("auth_username"):
     try:
-      supabase.table("users").update(
-          {"tracker_data": serialize_tracker_data()}
-      ).eq("username", st.session_state.auth_username).execute()
+      update_user(
+          st.session_state.auth_username,
+          {"tracker_data": serialize_tracker_data()},
+      )
     except Exception as e:
       st.session_state.carryover_notice = f"Could not save to cloud right now: {e}"
 
@@ -1244,23 +1287,14 @@ def hud_user_profile():
         st.session_state.profile_msg = ("info", "That is already your username.")
       else:
         try:
-          existing = (
-              supabase.table("users")
-              .select("username")
-              .eq("username", new_username)
-              .execute()
-          )
-          if any(
-              row.get("username") == new_username
-              for row in (existing.data or [])
-          ):
+          if fetch_user_row(new_username) is not None:
             st.session_state.profile_msg = ("error", "Username already taken.")
           else:
             old_username = st.session_state.auth_username
-            supabase.table("users").update({
+            update_user(old_username, {
                 "username": new_username,
                 "tracker_data": serialize_tracker_data(),
-            }).eq("username", old_username).execute()
+            })
             st.session_state.auth_username = new_username
             st.session_state.profile_msg = ("success", "Username updated.")
         except Exception as e:
@@ -1296,23 +1330,19 @@ def hud_user_profile():
         st.session_state.profile_msg = ("error", "New passwords do not match.")
       else:
         try:
-          res = (
-              supabase.table("users")
-              .select("password_hash")
-              .eq("username", st.session_state.auth_username)
-              .execute()
-          )
-          if not res.data or not verify_password(
-              curr_pass, res.data[0]["password_hash"]
+          user_row = fetch_user_row(st.session_state.auth_username)
+          if not user_row or not verify_password(
+              curr_pass, user_row.get("password_hash")
           ):
             st.session_state.profile_msg = (
                 "error",
                 "Current password is incorrect.",
             )
           else:
-            supabase.table("users").update(
-                {"password_hash": hash_password(new_pass)}
-            ).eq("username", st.session_state.auth_username).execute()
+            update_user(
+                st.session_state.auth_username,
+                {"password_hash": hash_password(new_pass)},
+            )
             st.session_state.profile_msg = ("success", "Password updated.")
         except Exception as e:
           st.session_state.profile_msg = (
@@ -1323,7 +1353,8 @@ def hud_user_profile():
     st.divider()
     if st.button("Log Out", key="btn_settings_logout", use_container_width=True):
       for k in list(st.session_state.keys()):
-        del st.session_state[k]
+        if k != "local_users":  # keep local accounts so you can log back in
+          del st.session_state[k]
       st.rerun()
 
   elif st.session_state.profile_view == "Guide":
@@ -2054,13 +2085,6 @@ def svg_data_uri(svg):
   ).decode("ascii")
 
 
-def fetch_user_row(username):
-  res = supabase.table("users").select("*").eq("username", username).execute()
-  return next(
-      (row for row in (res.data or []) if row.get("username") == username), None
-  )
-
-
 def complete_login(user_row):
   st.session_state.logged_in = True
   st.session_state.auth_username = user_row.get("username")
@@ -2180,11 +2204,11 @@ def render_signup_form():
           st.session_state.active_entries = []
           st.session_state.saved_weeks = []
 
-          supabase.table("users").insert({
+          insert_user({
               "username": username,
               "password_hash": hash_password(password),
               "tracker_data": serialize_tracker_data(),
-          }).execute()
+          })
 
           st.session_state.logged_in = True
           st.session_state.auth_username = username
@@ -2900,6 +2924,11 @@ def render_tour(idx):
     except Exception:
       pass
 
+
+# Tell the user once when nothing is being saved permanently
+if supabase is None and not st.session_state.get("local_notice_shown"):
+  st.session_state.local_notice_shown = True
+  st.toast("Local mode: your data is lost if you refresh or close this tab.")
 
 # Main screen routing
 refresh_category_display()
